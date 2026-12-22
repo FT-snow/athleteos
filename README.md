@@ -100,5 +100,3 @@ The application reads configuration from environment variables at runtime. Requi
 
 - Anchal Singh, Full Stack + AI
 - Prakhar Upadhyay, Full Stack + AI
-
-Built at QuantumHack 2026 by Team Velox.
