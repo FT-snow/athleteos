@@ -66,8 +66,7 @@ Conversational AI coaching powered by OpenRouter (multi-model gateway). Maintain
 # Install dependencies
 bun install
 
-# Set up environment variables
-cp .env.local.example .env.local
+# Create apps/dashboard/.env.local with the variables listed below
 
 # Start Convex development
 npx convex dev

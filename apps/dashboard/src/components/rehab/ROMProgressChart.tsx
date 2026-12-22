@@ -16,7 +16,7 @@ export function ROMProgressChart({ entries, targetRom = 140 }: { entries: RomEnt
         label="Range of motion"
         labels={entries.map((e) => e.date.slice(5))}
         values={entries.map((e) => e.rom)}
-        max={Math.ceil((targetRom + 1) / 20) * 20}
+        max={Math.ceil((targetRom + 1) / 40) * 40}
         unit="°"
         reference={{ label: "Target", value: targetRom }}
       />

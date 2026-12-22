@@ -1,5 +1,7 @@
 "use client"
 
+import { formatDay } from "@/lib/readiness"
+
 export interface QuizLog {
   date: string
   sleepHours: number
@@ -34,7 +36,7 @@ export function getLatestQuizLog(): QuizLog | null {
 export function formatQuizLogSummary(log: QuizLog): string {
   const zones = log.soreness.map(s => `${s.zone} (${s.rating}/5)`).join(", ") || "none"
   return [
-    `**Your latest check-in (${log.date})**`,
+    `**Your latest check-in, ${formatDay(log.date)}**`,
     ``,
     `- Sleep: ${log.sleepHours}h (quality ${log.sleepQuality}/10, wake-ups ${log.wakeUps})`,
     `- Energy: ${log.morningEnergy}/10, morning feel ${log.morningFeel}/10, resting heart rate ${log.restingHr} bpm`,
@@ -85,11 +87,12 @@ export function generateRecoveryPlan(log: QuizLog) {
 
   while (recommendations.length < 7) {
     const restTypes = ["Light Mobility", "Active Recovery", "Rest"]
+    const type = restTypes[recommendations.length % restTypes.length]
     recommendations.push({
       day: dayNames[recommendations.length % 7],
-      type: restTypes[recommendations.length % restTypes.length],
-      duration: "30 min",
-      intensity: "Low",
+      type,
+      duration: type === "Rest" ? "-" : "30 min",
+      intensity: type === "Rest" ? "-" : "Low",
       reason: "Easy day to recover",
     })
   }

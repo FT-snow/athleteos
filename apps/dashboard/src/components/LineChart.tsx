@@ -18,13 +18,12 @@ interface LineChartProps {
 }
 
 export function LineChart({ label, labels, values, min = 0, max = 10, unit = "", reference }: LineChartProps) {
-  const reducedMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const font = { family: "Space Grotesk, system-ui, sans-serif", size: 12 };
 
   const options: ChartOptions<"line"> = {
     responsive: true,
     maintainAspectRatio: false,
-    animation: reducedMotion ? false : { duration: 300 },
+    animation: false,
     interaction: { mode: "index", intersect: false },
     plugins: {
       legend: { display: false },
@@ -40,7 +39,7 @@ export function LineChart({ label, labels, values, min = 0, max = 10, unit = "",
     },
     scales: {
       x: { ticks: { color: "#afc1c3", font, maxTicksLimit: 7, maxRotation: 0 }, grid: { display: false }, border: { color: "#46575a" } },
-      y: { min, max, ticks: { color: "#afc1c3", font, maxTicksLimit: 6, callback: (v) => `${v}${unit}` }, grid: { color: "#1f292b" }, border: { display: false } },
+      y: { min, max, ticks: { color: "#afc1c3", font, stepSize: max > 20 ? 40 : 2, callback: (v) => `${v}${unit}` }, grid: { color: "#1f292b" }, border: { display: false } },
     },
   };
 

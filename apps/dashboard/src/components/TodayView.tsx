@@ -65,7 +65,7 @@ export function TodayView({ onCheckIn, refreshKey }: { onCheckIn: () => void; re
 
       <section className="relative overflow-hidden rounded-2xl bg-surface">
         <div className="relative h-36 sm:absolute sm:inset-y-0 sm:right-0 sm:h-auto sm:w-1/2">
-          <BrandVideo className="object-[60%_35%]" />
+          <BrandVideo className="object-[60%_18%]" />
         </div>
         <div className="relative p-5 sm:w-1/2 sm:p-7">
           {today ? (
@@ -159,7 +159,7 @@ export function TodayView({ onCheckIn, refreshKey }: { onCheckIn: () => void; re
               {week.map((d) => (
                 <li key={d.date} className="text-center">
                   <span className="num block text-sm">{d.score === null ? <span className="text-faint">–</span> : d.score.toFixed(1)}</span>
-                  <span className="mt-1 flex h-28 items-end border-b border-control" aria-hidden>
+                  <span className="mt-1 flex h-36 items-end border-b border-control" aria-hidden>
                     <span className="mx-auto block w-full max-w-8 bg-accent" style={{ height: `${(d.score ?? 0) * 10}%` }} />
                   </span>
                   <span className="mt-1 block text-xs text-muted">{formatDay(d.date, { weekday: "short" })}</span>

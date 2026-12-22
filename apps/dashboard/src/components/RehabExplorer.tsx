@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { PageHeader } from "@/components/AppShell";
 import { SPORTS, MUSCLES } from "@/lib/athlete-data";
 import type { Sport, Muscle } from "@/lib/athlete-data";
@@ -105,6 +105,7 @@ export function RehabExplorer({
   const [muscle, setMuscle] = useState<Muscle>(initialMuscle ?? "Full Body");
   const [zoneFilter, setZoneFilter] = useState<(typeof ZONES)[number]>("All zones");
   const [activeInjuryId, setActiveInjuryId] = useState<string>("inj-1");
+  const detailRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(
     () =>
@@ -156,6 +157,12 @@ export function RehabExplorer({
   const latestROM = romEntries.length > 0 ? romEntries[romEntries.length - 1].rom : 60;
   const targetROM = activeInjury.zone === "ankles" ? 70 : activeInjury.zone === "shoulders" ? 180 : activeInjury.zone === "hips" ? 120 : 140;
 
+  const handleSelect = (id: string) => {
+    setActiveInjuryId(id);
+    // Below lg the details sit under the list, out of view.
+    if (window.matchMedia("(max-width: 1023px)").matches) detailRef.current?.scrollIntoView();
+  };
+
   const clearFilters = () => {
     setSport("General Fitness");
     setMuscle("Full Body");
@@ -167,7 +174,8 @@ export function RehabExplorer({
       <PageHeader title="Rehab" description="Injury protocols with the exercises for each phase." />
 
       <p className="notice mb-4">
-        <strong className="font-medium">Example injuries.</strong> You can&apos;t log your own injuries yet, so the dates, charts and scores
+        <strong className="font-medium">Example injuries.</strong>{" "}
+        You can&apos;t log your own injuries yet, so the dates, charts and scores
         here are made up to show how tracking will look. Get injuries checked by a physio or doctor.
       </p>
 
@@ -193,17 +201,17 @@ export function RehabExplorer({
                   <RehabInjuryDetail
                     injury={injury}
                     selected={injury.id === activeInjury.id}
-                    onSelect={() => setActiveInjuryId(injury.id)}
+                    onSelect={() => handleSelect(injury.id)}
                   />
                 </li>
               ))}
             </ul>
           </section>
 
-          <div className="grid min-w-0 gap-4">
+          <div ref={detailRef} className="grid min-w-0 scroll-mt-20 gap-4">
             <h2 className="text-xl font-semibold">{activeInjury.diagnosis}</h2>
             <RehabExerciseList key={activeInjury.id} exercises={protocolExercises} phase={phase} />
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid items-start gap-4 md:grid-cols-2">
               <PainTrendChart entries={painEntries} />
               <ROMProgressChart entries={romEntries} targetRom={targetROM} />
               <ReturnToPlayPanel
@@ -212,7 +220,7 @@ export function RehabExplorer({
                 criteria={[
                 { criterion: "Pain free during sport-specific movement", met: painEntries.length > 0 && painEntries[painEntries.length - 1].painLevel <= 2, details: `Pain ${painEntries.length > 0 ? painEntries[painEntries.length - 1].painLevel : 'N/A'} / 10` },
                 { criterion: "Full range of motion restored", met: latestROM >= targetROM * 0.9, details: `Range ${latestROM}° of ${targetROM}° (${Math.round(latestROM / targetROM * 100)}%)` },
-                { criterion: "Strength within 90% of contralateral side", met: false, details: `${Math.round(75 + seededFloat(activeInjury.id, 0, 4) * 15)}% of uninjured side` },
+                { criterion: "Strength within 90% of contralateral side", met: false, details: `${Math.round(75 + seededFloat(activeInjury.id, 0, 4) * 14)}% of uninjured side` },
                 { criterion: "Sport-specific drills without compensation", met: activeInjury.status === "recovered", details: activeInjury.status === "recovered" ? "Cleared for full activity" : "Compensatory patterns observed" },
               ]}
                 risk={activeInjury.severity === "mild" ? "low" : activeInjury.severity === "moderate" ? "moderate" : "high"}
