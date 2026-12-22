@@ -12,7 +12,7 @@ export const proxy = convexAuthNextjsMiddleware(async (request, { convexAuth }) 
   if (!isAuthenticated) {
     return nextjsMiddlewareRedirect(request, "/login");
   }
-}, { convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL, verbose: true });
+}, { convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL });
 
 export const config = {
   matcher: ["/((?!.*\\..*|_next).*)", "/", "/(api|trpc)(.*)"],

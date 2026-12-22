@@ -17,6 +17,8 @@ import type * as formAnalysis from "../formAnalysis.js";
 import type * as frameSummaries from "../frameSummaries.js";
 import type * as http from "../http.js";
 import type * as nutrition from "../nutrition.js";
+import type * as passwordHash from "../passwordHash.js";
+import type * as passwordProvider from "../passwordProvider.js";
 import type * as reps from "../reps.js";
 import type * as sessions from "../sessions.js";
 import type * as sleep from "../sleep.js";
@@ -38,6 +40,8 @@ declare const fullApi: ApiFromModules<{
   frameSummaries: typeof frameSummaries;
   http: typeof http;
   nutrition: typeof nutrition;
+  passwordHash: typeof passwordHash;
+  passwordProvider: typeof passwordProvider;
   reps: typeof reps;
   sessions: typeof sessions;
   sleep: typeof sleep;
