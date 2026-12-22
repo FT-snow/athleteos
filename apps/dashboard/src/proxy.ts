@@ -10,7 +10,6 @@ export const proxy = convexAuthNextjsMiddleware(async (request, { convexAuth }) 
   }
   const isAuthenticated = await convexAuth.isAuthenticated();
   if (!isAuthenticated) {
-    console.log("[proxy] isAuthenticated returned false, redirecting to /login");
     return nextjsMiddlewareRedirect(request, "/login");
   }
 }, { convexUrl: process.env.NEXT_PUBLIC_CONVEX_URL, verbose: true });

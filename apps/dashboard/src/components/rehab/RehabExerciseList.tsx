@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import { GridCard } from "@/components/FeatureCard";
 
 interface RehabExercise {
   name: string;
@@ -20,35 +19,36 @@ export function RehabExerciseList({ exercises, phase }: { exercises: RehabExerci
   };
 
   return (
-    <GridCard variant="compact">
-      <div className="p-5">
-      <div className="flex items-center justify-between mb-4">
-        <p className="text-xs uppercase tracking-widest text-[var(--muted)]">Today's Rehab</p>
-        <span className="rounded-full bg-[var(--accent)]/20 px-3 py-1 text-xs capitalize text-[var(--accent)]">{phase}</span>
+    <section className="panel">
+      <div className="flex items-baseline justify-between gap-4">
+        <h3 className="section-title">Exercises, {phase.replaceAll("-", " ")} phase</h3>
+        {exercises.length > 0 && <span className="num whitespace-nowrap text-muted">{completed.size} of {exercises.length} done</span>}
       </div>
-      <div className="space-y-3">
-        {exercises.map((ex) => (
-          <div
-            key={ex.name}
-            className={`rounded-xl border p-4 transition-all cursor-pointer ${completed.has(ex.name) ? "border-[var(--success)] bg-[var(--success)]/5" : "border-[var(--border)] bg-white/5"}`}
-            onClick={() => toggle(ex.name)}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className={`h-5 w-5 rounded-full border-2 flex items-center justify-center ${completed.has(ex.name) ? "border-[var(--success)] bg-[var(--success)]" : "border-[var(--muted)]"}`}>
-                  {completed.has(ex.name) && <span className="text-xs text-white">✓</span>}
-                </div>
-                <p className="text-sm font-medium">{ex.name}</p>
-              </div>
-              <span className="text-xs text-[var(--muted)]">{ex.sets}×{ex.reps}</span>
-            </div>
-            <p className="mt-2 text-xs text-[var(--muted)]">{ex.description}</p>
-            <p className="mt-1 text-xs text-[var(--muted)]">Frequency: {ex.frequency}</p>
-          </div>
-        ))}
-      </div>
-      <p className="mt-4 text-xs text-[var(--muted)]">{completed.size}/{exercises.length} completed today</p>
-      </div>
-    </GridCard>
+      {exercises.length === 0 ? (
+        <p className="empty mt-4">This protocol lists no exercises for the {phase.replaceAll("-", " ")} phase.</p>
+      ) : (
+        <ul className="rows mt-2">
+          {exercises.map((ex) => (
+            <li key={ex.name}>
+              <label className="-mx-2 flex cursor-pointer items-start gap-3 rounded-lg px-2 py-3 hover:bg-raised">
+                <input
+                  type="checkbox"
+                  checked={completed.has(ex.name)}
+                  onChange={() => toggle(ex.name)}
+                  className="mt-0.5 size-5 flex-none accent-[var(--accent)]"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <span className="font-medium">{ex.name}</span>
+                    <span className="num text-muted">{ex.sets} × {ex.reps}, {ex.frequency}</span>
+                  </span>
+                  <span className="meta block">{ex.description}</span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

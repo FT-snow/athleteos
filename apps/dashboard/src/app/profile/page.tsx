@@ -1,13 +1,12 @@
 "use client";
 
+import { AppShell } from "@/components/AppShell";
 import { ProfileDashboard } from "@/components/ProfileDashboard";
-import { SprinterScene } from "@/components/SprinterScene";
 
 export default function ProfilePage() {
   return (
-    <div className="min-h-screen">
-      <SprinterScene />
+    <AppShell view="profile">
       <ProfileDashboard />
-    </div>
+    </AppShell>
   );
 }

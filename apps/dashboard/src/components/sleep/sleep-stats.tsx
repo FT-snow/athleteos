@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react"
 import { useQuery } from "convex/react"
 import { api } from "@convex/api"
-import { Moon, TrendingDown, Star, Droplets } from "lucide-react"
-import { cn } from "@/lib/utils"
 import {
   getLast7Days,
   calcSleepDebt,
@@ -14,16 +12,18 @@ import {
 } from "@/lib/sleep-storage"
 
 interface SleepStatsProps {
+  refreshKey: number
   userId?: string
 }
 
-export function SleepStats({ userId }: SleepStatsProps) {
+export function SleepStats({ refreshKey, userId }: SleepStatsProps) {
   const [mounted, setMounted] = useState(false)
   const [convexLoaded, setConvexLoaded] = useState(false)
   const [avg, setAvg] = useState(0)
   const [debt, setDebt] = useState(0)
   const [best, setBest] = useState<number>(0)
   const [score, setScore] = useState(0)
+  const [nights, setNights] = useState(0)
 
   const convexLogs = useQuery(
     api.sleep.getLast7Days,
@@ -37,6 +37,7 @@ export function SleepStats({ userId }: SleepStatsProps) {
         quality: l.quality,
         date: l.date,
       }))
+      setNights(logs.length)
       const durations = logs.map((l: any) => l.duration)
       setAvg(
         durations.length
@@ -59,61 +60,39 @@ export function SleepStats({ userId }: SleepStatsProps) {
     if (convexLoaded) return
 
     const logs = getLast7Days()
+    setNights(logs.length)
     setAvg(calcAvgDuration(logs))
     setDebt(calcSleepDebt(logs))
     setBest(getBestNight(logs)?.duration ?? 0)
     setScore(calcSleepScore(logs))
     setMounted(true)
-  }, [convexLogs, convexLoaded])
+  }, [convexLogs, convexLoaded, refreshKey])
 
+  const span = nights === 1 ? "last night logged" : `last ${nights} nights logged`
   const stats = [
-    {
-      icon: <Moon className="w-4 h-4 text-[var(--teal-accent)]" />,
-      label: "Avg This Week",
-      value: mounted ? `${avg}h` : "--",
-      sub: "nightly average",
-      color: "text-[var(--foreground)]",
-    },
-    {
-      icon: <TrendingDown className="w-4 h-4 text-[var(--teal-muted)]" />,
-      label: "Sleep Debt",
-      value: mounted ? `${debt}h` : "--",
-      sub: debt > 0 ? "needs recovery" : "all caught up",
-      color: debt > 2 ? "text-[var(--danger)]" : debt > 0 ? "text-[var(--warning)]" : "text-[var(--success)]",
-    },
-    {
-      icon: <Star className="w-4 h-4 text-[var(--teal-mid)]" />,
-      label: "Best Night",
-      value: mounted ? `${best}h` : "--",
-      sub: "this week",
-      color: "text-[var(--foreground)]",
-    },
-    {
-      icon: <Droplets className="w-4 h-4 text-[var(--teal-accent)]" />,
-      label: "Sleep Score",
-      value: mounted ? `${score}/10` : "--",
-      sub: "quality index",
-      color: score >= 7 ? "text-[var(--success)]" : score >= 5 ? "text-[var(--warning)]" : "text-[var(--danger)]",
-    },
+    { label: "Average", value: avg, unit: "h", sub: span },
+    { label: "Sleep debt", value: Math.max(debt, 0), unit: "h", sub: debt > 0 ? "short of 8 h a night" : "none, you met 8 h a night" },
+    { label: "Longest night", value: best, unit: "h", sub: span },
+    { label: "Quality", value: score, unit: "/ 10", sub: "from your star ratings" },
   ]
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-rule md:grid-cols-4">
       {stats.map((s) => (
-        <div
-          key={s.label}
-          className="rounded-[4px] border border-[rgba(121,187,195,0.12)] bg-[rgba(5,14,18,0.75)] p-4 flex flex-col gap-1"
-        >
-          <div className="flex items-center gap-2 text-[var(--teal-muted)] font-label text-[10px]">
-            {s.icon}
-            <span>{s.label}</span>
-          </div>
-          <p className={cn("font-ui-mono text-2xl", s.color)}>
-            {s.value}
-          </p>
-          <p className="font-card-subtitle text-[11px]">{s.sub}</p>
+        <div key={s.label} className="flex flex-col bg-surface p-4 sm:p-5">
+          <dt className="text-muted">{s.label}</dt>
+          <dd className="figure mt-1">
+            {!mounted ? (
+              <span className="skeleton block h-7 w-16" />
+            ) : nights === 0 ? (
+              <span className="text-faint">–</span>
+            ) : (
+              <>{s.value} <span className="text-sm text-muted">{s.unit}</span></>
+            )}
+          </dd>
+          <dd className="meta mt-1">{nights === 0 ? "No nights logged" : s.sub}</dd>
         </div>
       ))}
-    </div>
+    </dl>
   )
 }

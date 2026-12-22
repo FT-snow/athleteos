@@ -34,21 +34,22 @@ export function getLatestQuizLog(): QuizLog | null {
 export function formatQuizLogSummary(log: QuizLog): string {
   const zones = log.soreness.map(s => `${s.zone} (${s.rating}/5)`).join(", ") || "none"
   return [
-    `📊 **Your Latest Check-in**`,
-    `Sleep: ${log.sleepHours}h (quality ${log.sleepQuality}/10, wake-ups ${log.wakeUps})`,
-    `Energy: ${log.morningEnergy}/10  |  HRV feel: ${log.morningFeel}/10  |  RHR: ${log.restingHr} bpm`,
-    `Mental: motivation ${log.motivation}/10, stress ${log.stress}/10, focus ${log.focus}/10`,
-    `Soreness: ${zones}`,
-    `Training load: ${log.trainingLoad}/10`,
+    `**Your latest check-in (${log.date})**`,
     ``,
-    `AI Coach credits are depleted. Here's a snapshot of your recovery data above.`,
+    `- Sleep: ${log.sleepHours}h (quality ${log.sleepQuality}/10, wake-ups ${log.wakeUps})`,
+    `- Energy: ${log.morningEnergy}/10, morning feel ${log.morningFeel}/10, resting heart rate ${log.restingHr} bpm`,
+    `- Mental: motivation ${log.motivation}/10, stress ${log.stress}/10, focus ${log.focus}/10`,
+    `- Soreness: ${zones}`,
+    `- Training load: ${log.trainingLoad}/10`,
   ].join("\n")
 }
 
 export function generateRecoveryPlan(log: QuizLog) {
   const recommendations: { day: string; type: string; duration: string; intensity: string; reason: string }[] = []
-  const dayNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-  const isoToday = new Date().toISOString().slice(0, 10)
+  const today = new Date()
+  const dayNames = Array.from({ length: 7 }, (_, i) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() + i).toLocaleDateString("en-US", { weekday: "short" }),
+  )
 
   let idx = 0
   if (log.sleepHours < 6) {
@@ -83,14 +84,13 @@ export function generateRecoveryPlan(log: QuizLog) {
   }
 
   while (recommendations.length < 7) {
-    const last = recommendations[recommendations.length - 1]
     const restTypes = ["Light Mobility", "Active Recovery", "Rest"]
     recommendations.push({
       day: dayNames[recommendations.length % 7],
       type: restTypes[recommendations.length % restTypes.length],
       duration: "30 min",
       intensity: "Low",
-      reason: "Auto recovery",
+      reason: "Easy day to recover",
     })
   }
 

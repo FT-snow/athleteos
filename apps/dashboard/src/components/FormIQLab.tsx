@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { BentoCard } from "@/components/FeatureCard";
+import { Upload, Video } from "lucide-react";
+import { PageHeader } from "@/components/AppShell";
 import { CoachAdvice } from "@/components/CoachAdvice";
 import { FormRiskAlert } from "@/components/rehab/FormRiskAlert";
 
@@ -262,8 +262,10 @@ const SPORT_EXERCISES_MAP: Record<string, readonly string[]> = {
 
 import { SPORTS, EXERCISES } from "@/lib/athlete-data";
 import type { Sport, Exercise } from "@/lib/athlete-data";
+import { cn } from "@/lib/utils";
 
 type InputMode = "camera" | "upload";
+type CameraState = "off" | "starting" | "on" | "blocked";
 
 export function FormIQLab({
   sport: initialSport,
@@ -272,10 +274,12 @@ export function FormIQLab({
   sport?: Sport;
   exercise?: Exercise;
 }) {
-  const [sport, setSport] = useState<Sport>(initialSport ?? "General Fitness");
+  const [sport, setSport] = useState<Sport>(initialSport && SPORTS.includes(initialSport) ? initialSport : "General Fitness");
   const [exercise, setExercise] = useState<Exercise>(initialExercise ?? "Squat");
   const [mode, setMode] = useState<InputMode>("camera");
-  const [joints, setJoints] = useState<DetectedJoint[]>([]);
+  const [cameraState, setCameraState] = useState<CameraState>("off");
+  const [aspect, setAspect] = useState(4 / 3);
+  const [detectedJoints, setJoints] = useState<DetectedJoint[]>([]);
   const [analysis, setAnalysis] = useState<FormAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,6 +311,14 @@ export function FormIQLab({
   };
 
   const activeLandmarkSet = new Set(exerciseFocus.landmarks);
+
+  // Landmarks arrive as percentages of the frame; scale x so the overlay keeps the video's proportions.
+  const frameWidth = 100 * aspect;
+  const toFrameX = (x: number) => {
+    const scaled = x * aspect;
+    return mode === "camera" && mirrored ? frameWidth - scaled : scaled;
+  };
+  const joints = detectedJoints.map((j) => ({ ...j, x: toFrameX(j.x) }));
 
   const visibleJoints = joints.filter((j) => {
     const idx = LANDMARK_NAME_TO_INDEX[j.id];
@@ -347,72 +359,6 @@ export function FormIQLab({
     return [primary, ...others].filter(Boolean) as FormAnalysis["angles"];
   }, [analysis, exerciseFocus]);
 
-  const maxZ = useMemo(() => {
-    let mz = 0.001;
-    for (const j of joints) {
-      const az = Math.abs(j.z ?? 0);
-      if (az > mz) mz = az;
-    }
-    return mz;
-  }, [joints]);
-
-  const viewBox = useMemo(() => {
-    if (!exerciseFocus || exerciseFocus.landmarks.length >= 10 || visibleJoints.length === 0) {
-      return "0 0 100 100";
-    }
-    let minX = 100, minY = 100, maxX = 0, maxY = 0;
-    for (const j of visibleJoints) {
-      minX = Math.min(minX, j.x);
-      minY = Math.min(minY, j.y);
-      maxX = Math.max(maxX, j.x);
-      maxY = Math.max(maxY, j.y);
-    }
-    const pad = 15;
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const w = (maxX - minX) + 2 * pad;
-    const h = (maxY - minY) + 2 * pad;
-    const size = Math.max(w, h, 20);
-    return `${cx - size / 2} ${cy - size / 2} ${size} ${size}`;
-  }, [exerciseFocus, visibleJoints]);
-
-  const badgeAngle = analysis?.angles.find(
-    (a) => a.joint.toLowerCase() === exerciseFocus.primaryAngle.toLowerCase()
-  ) ?? null;
-
-  const badgePos = useMemo(() => {
-    const jMap = new Map(joints.map((j) => [j.id, j]));
-    const getMid = (leftIdx: number, rightIdx: number) => {
-      const l = jMap.get(LANDMARK_LABELS[leftIdx]);
-      const r = jMap.get(LANDMARK_LABELS[rightIdx]);
-      if (l && r) return { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
-      return l || r || null;
-    };
-    const angle = exerciseFocus.primaryAngle;
-    let pos: { x: number; y: number } | null = null;
-    if (angle === "spine") {
-      const s = getMid(11, 12);
-      const h = getMid(23, 24);
-      if (s && h) pos = { x: (s.x + h.x) / 2, y: (s.y + h.y) / 2 };
-      else pos = s || h;
-    } else if (angle === "elbow") pos = getMid(13, 14);
-    else if (angle === "knee") pos = getMid(25, 26);
-    else if (angle === "hip") pos = getMid(23, 24);
-    else if (angle === "shoulder") pos = getMid(11, 12);
-    else if (angle === "ankle") pos = getMid(27, 28);
-    else if (angle === "wrist") pos = getMid(15, 16);
-    if (exerciseFocus.side === "right" && pos) {
-      const r = jMap.get(LANDMARK_LABELS[angle === "elbow" ? 14 : angle === "knee" ? 26 : angle === "hip" ? 24 : angle === "shoulder" ? 12 : angle === "ankle" ? 28 : angle === "wrist" ? 16 : 0]);
-      if (r) pos = { x: r.x, y: r.y };
-    }
-    if (exerciseFocus.side === "left" && pos) {
-      const l = jMap.get(LANDMARK_LABELS[angle === "elbow" ? 13 : angle === "knee" ? 25 : angle === "hip" ? 23 : angle === "shoulder" ? 11 : angle === "ankle" ? 27 : angle === "wrist" ? 15 : 0]);
-      if (l) pos = { x: l.x, y: l.y };
-    }
-    return pos ?? { x: 50, y: 50 };
-  }, [exerciseFocus, joints]);
-
-  const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const captureRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -422,8 +368,13 @@ export function FormIQLab({
   const lastDetectRef = useRef(0);
   const lastCueRef = useRef<string>("");
   const lastCueTimeRef = useRef(0);
+  const analyzingRef = useRef(false);
+  const cameraRequestRef = useRef(0);
+  const fileUrlRef = useRef<string | null>(null);
+  const exerciseRef = useRef<string>(exercise);
+  exerciseRef.current = exercise;
 
-  const showVideo = mode === "camera" || (mode === "upload" && videoReady);
+  const showVideo = (mode === "camera" && cameraState === "on") || (mode === "upload" && videoReady);
   const showSkeleton = showVideo;
 
   const stopDetection = useCallback(() => {
@@ -481,7 +432,7 @@ export function FormIQLab({
   const captureAndAnalyze = useCallback(async () => {
     const video = videoRef.current;
     const canvas = captureRef.current;
-    if (!video || !canvas || video.readyState < 2) return;
+    if (!video || !canvas || video.readyState < 2 || analyzingRef.current) return;
 
     canvas.width = 320;
     canvas.height = 240;
@@ -492,20 +443,22 @@ export function FormIQLab({
     const base64 = canvas.toDataURL("image/jpeg", 0.6).split(",")[1];
     if (!base64) return;
 
+    analyzingRef.current = true;
     setLoading(true);
-    setError(null);
     try {
       const resp = await fetch("/api/analyze-form", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: base64 }),
+        body: JSON.stringify({ imageBase64: base64, exerciseName: exerciseRef.current }),
       });
-      if (!resp.ok) throw new Error((await resp.json()).error || "Analysis failed");
+      if (!resp.ok) throw new Error("Request failed");
       const data: FormAnalysis = await resp.json();
       if (data && data.overallScore !== undefined) setAnalysis(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Analysis error");
+      setError(null);
+    } catch {
+      setError("The last frame couldn't be scored. The AI service may be busy or out of credit. Trying again every few seconds.");
     } finally {
+      analyzingRef.current = false;
       setLoading(false);
     }
   }, []);
@@ -549,7 +502,7 @@ export function FormIQLab({
         intervalRef.current = setInterval(captureAndAnalyze, 3000);
         animFrameRef.current = requestAnimationFrame(detectLoop);
       } catch {
-        setError("Pose detector failed to load");
+        if (!cancelled) setError("The pose detector didn't load, so joints can't be tracked. Check your connection and start again.");
       }
     })();
 
@@ -564,26 +517,51 @@ export function FormIQLab({
     };
   }, [showVideo, videoReady, captureAndAnalyze, detectLoop, stopDetection]);
 
-  useEffect(() => {
-    if (mode === "camera") {
-      navigator.mediaDevices
-        .getUserMedia({ video: { width: 640, height: 480 }, audio: false })
-        .then((stream) => {
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-          }
-        })
-        .catch(() => setMode("upload"));
-    } else {
-      if (videoRef.current?.srcObject) {
-        (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
-        videoRef.current.srcObject = null;
-      }
+  const stopStream = useCallback(() => {
+    cameraRequestRef.current++;
+    const video = videoRef.current;
+    const stream = video?.srcObject as MediaStream | null | undefined;
+    stream?.getTracks().forEach((t) => t.stop());
+    if (video) video.srcObject = null;
+  }, []);
+
+  const startCamera = async () => {
+    setError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraState("blocked");
+      return;
     }
-  }, [mode]);
+    setCameraState("starting");
+    const request = ++cameraRequestRef.current;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      if (request !== cameraRequestRef.current || !videoRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      videoRef.current.srcObject = stream;
+      setCameraState("on");
+    } catch {
+      if (request === cameraRequestRef.current) setCameraState("blocked");
+    }
+  };
 
   useEffect(() => {
-    if (!audioEnabled || !analysis?.cues?.length) return;
+    const video = videoRef.current;
+    return () => {
+      cameraRequestRef.current++;
+      (video?.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+      if (fileUrlRef.current) URL.revokeObjectURL(fileUrlRef.current);
+      window.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!audioEnabled) {
+      window.speechSynthesis?.cancel();
+      return;
+    }
+    if (!analysis?.cues?.length) return;
     const firstCue = analysis.cues[0];
     const now = Date.now();
     if (firstCue === lastCueRef.current && now - lastCueTimeRef.current < 10000) return;
@@ -603,677 +581,301 @@ export function FormIQLab({
     lastCueTimeRef.current = now;
   }, [audioEnabled, analysis]);
 
-  const handleModeChange = (m: InputMode) => {
-    stopDetection();
-    if (landmarkerRef.current) { landmarkerRef.current.close(); landmarkerRef.current = null; }
-    setDetectorReady(false);
-    setMode(m);
+  const resetSession = () => {
+    stopStream();
+    setCameraState("off");
     setError(null);
     setFileName(null);
     setVideoReady(false);
     setAnalysis(null);
     setJoints([]);
-    if (videoRef.current?.srcObject) {
-      (videoRef.current.srcObject as MediaStream).getTracks().forEach((t) => t.stop());
-      videoRef.current.srcObject = null;
-    }
+    setPoseHistory([]);
     if (videoRef.current) {
-      videoRef.current.src = "";
+      videoRef.current.removeAttribute("src");
       videoRef.current.load();
     }
+    if (fileUrlRef.current) {
+      URL.revokeObjectURL(fileUrlRef.current);
+      fileUrlRef.current = null;
+    }
+  };
+
+  const handleModeChange = (m: InputMode) => {
+    if (m === mode) return;
+    resetSession();
+    setMode(m);
   };
 
   const handleFile = (file: File | null) => {
     if (!file || !videoRef.current) return;
+    resetSession();
+    if (!file.type.startsWith("video/")) {
+      setError("That file isn't a video. Choose an MP4, MOV or WebM.");
+      return;
+    }
     setFileName(file.name);
-    setVideoReady(false);
-    const url = URL.createObjectURL(file);
-    videoRef.current.src = url;
+    fileUrlRef.current = URL.createObjectURL(file);
+    videoRef.current.src = fileUrlRef.current;
     videoRef.current.load();
   };
 
   const handleVideoReady = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight);
     setVideoReady(true);
-    videoRef.current?.play();
+    video.play().catch(() => {});
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    const file = e.dataTransfer.files[0];
-    if (file?.type.startsWith("video/")) handleFile(file);
+    handleFile(e.dataTransfer.files[0] ?? null);
   };
 
 
 
   const score = analysis?.overallScore ?? null;
   const risk = analysis?.riskLevel ?? null;
-  const cues = analysis?.cues ?? [];
-  const angles = analysis?.angles ?? [];
+  const cues = Array.isArray(analysis?.cues) ? analysis.cues : [];
+  const status = !showVideo ? null
+    : loading ? "Scoring this frame…"
+    : detectorReady ? "Tracking"
+    : error ? null
+    : "Loading the pose detector…";
 
   return (
-    <div className="space-y-6 relative">
-      <div className="pointer-events-none absolute inset-0 z-0 opacity-[0.02]"
-        style={{
-          backgroundImage: `linear-gradient(rgba(121,187,195,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(121,187,195,0.4) 1px, transparent 1px)`,
-          backgroundSize: "32px 32px",
-        }}
-      />
+    <>
+      <PageHeader title="Form IQ" description="Film a lift and get a form score, joint angles and cues every few seconds." />
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          {(["camera", "upload"] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => handleModeChange(m)}
-              className={`relative overflow-hidden rounded px-3 py-1.5 text-xs font-medium font-heading-tech uppercase tracking-wider transition-all ${
-                mode === m
-                  ? "bg-[var(--teal-accent)] text-[var(--background)] shadow-[0_0_12px_rgba(121,187,195,0.3)]"
-                  : "border border-[var(--teal-dark)]/50 text-[var(--teal-muted)] hover:border-[var(--teal-accent)] hover:text-[var(--teal-light)] hover:shadow-[0_0_8px_rgba(121,187,195,0.06)]"
-              }`}
-            >
-              {mode === m ? (
-                <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent translate-x-[-100%] animate-[sheen_3s_ease-in-out_infinite]" />
-              ) : null}
-              {m === "camera" ? "Camera" : "Upload"}
-            </button>
-          ))}
-        </div>
-        {analysis && (
-          <span className="text-[10px] text-[var(--teal-muted)] font-heading-tech tracking-wider">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--teal-accent)] mr-1.5 animate-pulse align-middle" />
-            {visibleJoints.length} active joints
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="flex items-center gap-2">
-          <label className="text-[10px] text-[var(--teal-muted)] font-heading-tech uppercase tracking-wider">
-            <span className="inline-block w-1 h-1 bg-[var(--teal-accent)] mr-1.5 opacity-60" />
-            Sport
-          </label>
-          <select
-            value={sport}
-            onChange={(e) => setSport(e.target.value as Sport)}
-            className="rounded border border-[var(--border)]/50 bg-[var(--card)]/80 px-3 py-1.5 text-xs text-[var(--fg)] backdrop-blur-sm focus:border-[var(--teal-accent)] focus:shadow-[0_0_8px_rgba(121,187,195,0.1)] outline-none transition-all"
-          >
-            {SPORTS.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="text-[10px] text-[var(--teal-muted)] font-heading-tech uppercase tracking-wider">
-            <span className="inline-block w-1 h-1 bg-[var(--teal-accent)] mr-1.5 opacity-60" />
-            Exercise
-          </label>
-          <select
-            value={exercise}
-            onChange={(e) => setExercise(e.target.value as Exercise)}
-            className="rounded border border-[var(--border)]/50 bg-[var(--card)]/80 px-3 py-1.5 text-xs text-[var(--fg)] backdrop-blur-sm focus:border-[var(--teal-accent)] focus:shadow-[0_0_8px_rgba(121,187,195,0.1)] outline-none transition-all"
-          >
-            {filteredExercises.map((ex) => (
-              <option key={ex} value={ex}>{ex}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 py-2">
-        <button
-          onClick={() => setShowAllLandmarks((p) => !p)}
-          className={`rounded px-2.5 py-1 text-[10px] font-medium font-heading-tech transition-all uppercase tracking-wider ${
-            showAllLandmarks
-              ? "bg-[var(--teal-accent)] text-[var(--background)] shadow-[0_0_10px_rgba(121,187,195,0.25)]"
-              : "border border-[var(--teal-dark)]/40 text-[var(--teal-muted)] hover:border-[var(--teal-accent)] hover:text-[var(--teal-light)] hover:shadow-[0_0_6px_rgba(121,187,195,0.05)]"
-          }`}
-        >
-          Full Mesh
-        </button>
-        <button
-          onClick={() => setShowTrail((p) => !p)}
-          className={`rounded px-2.5 py-1 text-[10px] font-medium font-heading-tech transition-all uppercase tracking-wider ${
-            showTrail
-              ? "bg-[var(--teal-accent)] text-[var(--background)] shadow-[0_0_10px_rgba(121,187,195,0.25)]"
-              : "border border-[var(--teal-dark)]/40 text-[var(--teal-muted)] hover:border-[var(--teal-accent)] hover:text-[var(--teal-light)] hover:shadow-[0_0_6px_rgba(121,187,195,0.05)]"
-          }`}
-        >
-          Trail
-        </button>
-        {mode === "camera" && (
-          <button
-            onClick={() => setMirrored((p) => !p)}
-            className={`rounded px-2.5 py-1 text-[10px] font-medium font-heading-tech transition-all uppercase tracking-wider ${
-              mirrored
-                ? "bg-[var(--teal-accent)] text-[var(--background)] shadow-[0_0_10px_rgba(121,187,195,0.25)]"
-                : "border border-[var(--teal-dark)]/40 text-[var(--teal-muted)] hover:border-[var(--teal-accent)] hover:text-[var(--teal-light)] hover:shadow-[0_0_6px_rgba(121,187,195,0.05)]"
-            }`}
-          >
-            Mirror
-          </button>
-        )}
-        <button
-          onClick={() => setAudioEnabled((p) => !p)}
-          className={`rounded px-2.5 py-1 text-[10px] font-medium font-heading-tech transition-all uppercase tracking-wider ${
-            audioEnabled
-              ? "bg-[var(--teal-accent)] text-[var(--background)] shadow-[0_0_10px_rgba(121,187,195,0.25)]"
-              : "border border-[var(--teal-dark)]/40 text-[var(--teal-muted)] hover:border-[var(--teal-accent)] hover:text-[var(--teal-light)] hover:shadow-[0_0_6px_rgba(121,187,195,0.05)]"
-          }`}
-        >
-          Audio {speaking ? "SPEAKING" : ""}
-        </button>
-      </div>
-
-      <div
-        ref={containerRef}
-        className="relative aspect-video w-full overflow-hidden rounded-2xl border border-[var(--teal-dark)]/50 bg-black shadow-[0_0_30px_rgba(121,187,195,0.04),inset_0_0_30px_rgba(121,187,195,0.02)]"
-      >
-        <div className="pointer-events-none absolute inset-0 z-20 opacity-[0.04]"
-          style={{
-            backgroundImage: `linear-gradient(rgba(121,187,195,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(121,187,195,0.5) 1px, transparent 1px)`,
-            backgroundSize: "20px 20px",
-          }}
-        />
-
-        <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full" aria-hidden>
-          <line x1="20" y1="0" x2="20" y2="20" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="0" y1="20" x2="20" y2="20" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="calc(100% - 20px)" y1="0" x2="calc(100% - 20px)" y2="20" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="100%" y1="20" x2="calc(100% - 20px)" y2="20" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="20" y1="100%" x2="20" y2="calc(100% - 20px)" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="0" y1="calc(100% - 20px)" x2="20" y2="calc(100% - 20px)" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="calc(100% - 20px)" y1="100%" x2="calc(100% - 20px)" y2="calc(100% - 20px)" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-          <line x1="100%" y1="calc(100% - 20px)" x2="calc(100% - 20px)" y2="calc(100% - 20px)" stroke="var(--teal-accent)" strokeWidth="1" opacity="0.4" />
-        </svg>
-        {mode === "upload" && !videoReady && (
-          <div
-            onDrop={handleDrop}
-            onDragOver={(e) => e.preventDefault()}
-            onClick={() => fileInputRef.current?.click()}
-            className="absolute inset-0 z-30 flex cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed border-[var(--teal-dark)]/40 text-[var(--teal-muted)] transition-all hover:border-[var(--teal-accent)]/60 hover:text-[var(--teal-light)] hover:bg-[var(--teal-accent)]/[0.02] group"
-          >
-            <div className="rounded-full border border-[var(--teal-dark)]/30 p-3 transition-colors group-hover:border-[var(--teal-accent)]/40">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" className="opacity-60 group-hover:opacity-100 transition-opacity">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="panel p-3 sm:p-4" aria-label="Video">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="segmented bg-background" role="group" aria-label="Video source">
+              <button onClick={() => handleModeChange("camera")} aria-pressed={mode === "camera"}>Camera</button>
+              <button onClick={() => handleModeChange("upload")} aria-pressed={mode === "upload"}>Upload</button>
             </div>
-            <div className="text-center">
-              <p className="text-xs font-heading-tech tracking-wider uppercase mb-1">Drop video or click to browse</p>
-              <p className="text-[9px] opacity-50 tracking-wider">MP4 · MOV · WebM — analysis runs every 3s</p>
-            </div>
-            <input ref={fileInputRef} type="file" accept="video/*" className="hidden" onChange={(e) => handleFile(e.target.files?.[0] ?? null)} />
-          </div>
-        )}
-
-        <video
-          ref={videoRef}
-          className={`absolute inset-0 h-full w-full object-cover ${showVideo ? "" : "hidden"}`}
-          playsInline
-          muted
-          autoPlay
-          loop
-          onLoadedData={handleVideoReady}
-          onLoadedMetadata={handleVideoReady}
-        />
-        <canvas ref={captureRef} className="hidden" />
-
-        {showSkeleton && joints.length > 0 && (
-          <>
-          <svg className="absolute inset-0 z-10 h-full w-full select-none" viewBox={viewBox}>
-            <defs>
-              <linearGradient id="boneGradGood" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#79BBC3" />
-                <stop offset="50%" stopColor="#A1D7D6" />
-                <stop offset="100%" stopColor="#79BBC3" />
-              </linearGradient>
-              <linearGradient id="boneGradWarning" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#f59e0b" />
-                <stop offset="50%" stopColor="#fbbf24" />
-                <stop offset="100%" stopColor="#f59e0b" />
-              </linearGradient>
-              <linearGradient id="boneGradDanger" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ef4444" />
-                <stop offset="50%" stopColor="#f87171" />
-                <stop offset="100%" stopColor="#ef4444" />
-              </linearGradient>
-              <filter id="boneGlow">
-                <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="var(--teal-accent)" floodOpacity="0.5" />
-              </filter>
-              <filter id="boneGlowWarning">
-                <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#f59e0b" floodOpacity="0.5" />
-              </filter>
-              <filter id="boneGlowDanger">
-                <feDropShadow dx="0" dy="0" stdDeviation="3" floodColor="#ef4444" floodOpacity="0.5" />
-              </filter>
-              <filter id="jointGlow">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="var(--teal-accent)" floodOpacity="0.6" />
-              </filter>
-              <filter id="jointGlowWarning">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#f59e0b" floodOpacity="0.6" />
-              </filter>
-              <filter id="jointGlowDanger">
-                <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#ef4444" floodOpacity="0.6" />
-              </filter>
-              <filter id="hudGlow">
-                <feGaussianBlur stdDeviation="1" result="blur" />
-                <feComposite in="SourceGraphic" in2="blur" operator="over" />
-              </filter>
-              <linearGradient id="scanGradient" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="transparent" />
-                <stop offset="45%" stopColor="rgba(121,187,195,0.06)" />
-                <stop offset="50%" stopColor="rgba(121,187,195,0.2)" />
-                <stop offset="55%" stopColor="rgba(121,187,195,0.06)" />
-                <stop offset="100%" stopColor="transparent" />
-              </linearGradient>
-            </defs>
-
-            <g transform={mirrored ? "scale(-1, 1) translate(-100, 0)" : undefined}>
-              {showAllLandmarks && POSE_CONNECTIONS.map(([ci, cj], connIdx) => {
-                const nameA = LANDMARK_LABELS[ci];
-                const nameB = LANDMARK_LABELS[cj];
-                const a = joints.find((jt) => jt.id === nameA);
-                const b = joints.find((jt) => jt.id === nameB);
-                if (!a || !b) return null;
-                return (
-                  <line
-                    key={`mesh-bone-${connIdx}`}
-                    x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                    stroke="#79BBC3"
-                    strokeWidth={1}
-                    opacity={0.25}
-                    strokeDasharray="3 3"
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-
-              {filteredBones.map((bone, i) => {
-                const status = analysis ? getBoneStatus(bone.fromIdx, bone.toIdx, analysis.angles) : null;
-                const gradId = status === "warning" ? "boneGradWarning"
-                  : status === "poor" || status === "critical" ? "boneGradDanger"
-                  : "boneGradGood";
-                const glowFilter = status === "warning" ? "url(#boneGlowWarning)"
-                  : status === "poor" || status === "critical" ? "url(#boneGlowDanger)"
-                  : "url(#boneGlow)";
-                const accentColor = status === "warning" ? "#f59e0b"
-                  : status === "poor" || status === "critical" ? "#ef4444"
-                  : "var(--teal-accent)";
-                return (
-                  <g key={i} filter={glowFilter}>
-                    <line
-                      x1={bone.x1} y1={bone.y1} x2={bone.x2} y2={bone.y2}
-                      stroke={`url(${gradId})`}
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      opacity={0.8}
-                    />
-                    <line
-                      x1={bone.x1} y1={bone.y1} x2={bone.x2} y2={bone.y2}
-                      stroke={accentColor}
-                      strokeWidth={0.5}
-                      strokeLinecap="round"
-                      opacity={0.4}
-                      className="animate-pulse"
-                    />
-                    <line
-                      x1={bone.x1} y1={bone.y1} x2={bone.x2} y2={bone.y2}
-                      stroke={accentColor}
-                      strokeWidth={3}
-                      strokeLinecap="round"
-                      opacity={0.08}
-                      filter="url(#hudGlow)"
-                    />
-                  </g>
-                );
-              })}
-
-              {showAllLandmarks && joints.map((j) => {
-                const jidx = LANDMARK_NAME_TO_INDEX[j.id];
-                const isFace = jidx !== undefined && jidx <= 10;
-                return (
-                  <circle
-                    key={`mesh-dot-${j.id}`}
-                    cx={j.x} cy={j.y}
-                    r={isFace ? 1.5 : 2}
-                    fill="#A1D7D6"
-                    opacity={isFace ? 0.2 : 0.3}
-                  />
-                );
-              })}
-
-              {showTrail && poseHistory.map((snapshot, frameIdx) => {
-                const age = poseHistory.length - 1 - frameIdx;
-                const expOpacity = Math.exp(-age * 0.1);
-                const expRadius = 5 * Math.exp(-age * 0.03);
-                return exerciseFocus.landmarks.map((lmIdx) => {
-                  const name = LANDMARK_LABELS[lmIdx];
-                  const pos = snapshot[name];
-                  if (!pos) return null;
-                  return (
-                    <>
-                    <circle
-                      key={`trail-glow-${frameIdx}-${lmIdx}`}
-                      cx={pos.x} cy={pos.y}
-                      r={Math.max(expRadius * 2.5, 1)}
-                      fill="var(--teal-accent)"
-                      opacity={expOpacity * 0.15}
-                    />
-                    <circle
-                      key={`trail-${frameIdx}-${lmIdx}`}
-                      cx={pos.x} cy={pos.y}
-                      r={Math.max(expRadius, 0.5)}
-                      fill="var(--teal-accent)"
-                      opacity={expOpacity * 0.7}
-                    />
-                    </>
-                  );
-                });
-              })}
-
-              {joints.map((j) => {
-                const idx = LANDMARK_NAME_TO_INDEX[j.id];
-                const isActive = idx !== undefined && activeLandmarkSet.has(idx);
-                const depthFactor = maxZ > 0 ? 1 + ((j.z ?? 0) / maxZ) : 1;
-                const depthRadius = (0.7 + depthFactor * 0.6);
-                const depthOpacity = 0.4 + depthFactor * 0.6;
-                const adjustedRadius = 3.5 * depthRadius;
-                const adjustedOpacity = isActive ? (j.confidence < 0.5 ? 0.4 * depthOpacity : 0.9 * depthOpacity) : 0.1;
-
-                const jointGlowId = isActive ? "url(#jointGlow)" : undefined;
-                const bgGlowR = 8 * depthRadius;
-                return (
-                <g key={j.id} filter={jointGlowId} className="group/joint">
-                  {isActive && (
-                  <>
-                    <circle
-                      cx={j.x} cy={j.y}
-                      r={bgGlowR}
-                      fill="var(--teal-accent)"
-                      opacity={0.08 * depthOpacity}
-                    />
-                    <circle
-                      cx={j.x} cy={j.y}
-                      r={bgGlowR * 0.6}
-                      fill="var(--teal-accent)"
-                      opacity={0.12 * depthOpacity}
-                      className="animate-pulse"
-                    />
-                  </>
-                  )}
-                  <circle
-                    cx={j.x} cy={j.y}
-                    r={adjustedRadius}
-                    fill={isActive ? "var(--teal-accent)" : "#79BBC3"}
-                    opacity={adjustedOpacity}
-                  />
-                  <circle
-                    cx={j.x} cy={j.y}
-                    r={adjustedRadius * 0.4}
-                    fill="#fff"
-                    opacity={isActive ? 0.6 : 0.1}
-                    style={{ pointerEvents: "none" }}
-                  />
-                </g>
-                );
-              })}
-
-              {analysis && anglesToShow.map((angle) => {
-                const triples = ANGLE_LANDMARK_TRIPLES[angle.joint.toLowerCase()];
-                if (!triples) return null;
-                const jMap = new Map(joints.map((j) => [LANDMARK_NAME_TO_INDEX[j.id], j]));
-                return triples.map(([outer1, center, outer2], tIdx) => {
-                  const cp = jMap.get(center);
-                  const p1 = jMap.get(outer1);
-                  const p3 = jMap.get(outer2);
-                  if (!cp || !p1 || !p3) return null;
-                  const r = 8;
-                  const d = arcPath(cp.x, cp.y, p1.x, p1.y, p3.x, p3.y, r);
-                  if (!d) return null;
-                  const color = angle.status === "good" ? "var(--teal-accent)"
-                    : angle.status === "warning" ? "#f59e0b"
-                    : "#ef4444";
-                  return (
-                    <g key={`angle-${angle.joint}-${tIdx}`}>
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke={color}
-                        strokeWidth={4}
-                        opacity={0.15}
-                        filter="url(#hudGlow)"
-                      />
-                      <path
-                        d={d}
-                        fill="none"
-                        stroke={color}
-                        strokeWidth={1.5}
-                        opacity={0.8}
-                        strokeDasharray="3 2"
-                        className="animate-pulse"
-                      />
-                      <text
-                        x={cp.x + r * 1.3}
-                        y={cp.y - r * 0.5}
-                        fontSize={4}
-                        fill={color}
-                        fontFamily="var(--font-heading-tech)"
-                        opacity={0.9}
-                      >
-                        {Math.round(angle.angleDeg)}°
-                      </text>
-                    </g>
-                  );
-                });
-              })}
-            </g>
-
-            <rect x="-40" y="0" width="40" height="100" fill="url(#scanGradient)" opacity="0.6" pointerEvents="none">
-              <animate attributeName="x" values="-40;100;-40" dur="4s" repeatCount="indefinite" />
-            </rect>
-
-            {analysis && badgeAngle && (
-              <g>
-                <circle cx={badgePos.x} cy={badgePos.y} r={16} fill="none" stroke="var(--teal-accent)" strokeWidth={0.5} opacity={0.3} strokeDasharray="2 3" />
-                <circle cx={badgePos.x} cy={badgePos.y} r={12} fill="none" stroke="var(--teal-accent)" strokeWidth={0.3} opacity={0.15} />
-                <line x1={badgePos.x - 18} y1={badgePos.y} x2={badgePos.x - 13} y2={badgePos.y} stroke="var(--teal-accent)" strokeWidth={0.5} opacity={0.4} />
-                <line x1={badgePos.x + 13} y1={badgePos.y} x2={badgePos.x + 18} y2={badgePos.y} stroke="var(--teal-accent)" strokeWidth={0.5} opacity={0.4} />
-                <line x1={badgePos.x} y1={badgePos.y - 18} x2={badgePos.x} y2={badgePos.y - 13} stroke="var(--teal-accent)" strokeWidth={0.5} opacity={0.4} />
-                <line x1={badgePos.x} y1={badgePos.y + 13} x2={badgePos.x} y2={badgePos.y + 18} stroke="var(--teal-accent)" strokeWidth={0.5} opacity={0.4} />
-                <rect
-                  x={badgePos.x - 32}
-                  y={badgePos.y - 22}
-                  width={64}
-                  height={20}
-                  rx={4}
-                  fill="rgba(0,0,0,0.75)"
-                />
-                <text
-                  x={badgePos.x}
-                  y={badgePos.y - 8}
-                  textAnchor="middle"
-                  fontSize={5}
-                  fontFamily="var(--font-heading-tech)"
-                  fill={
-                    badgeAngle.status === "good" ? "var(--success)"
-                    : badgeAngle.status === "warning" ? "var(--warning)"
-                    : "var(--danger)"
-                  }
-                >
-                  {badgeAngle.angleDeg}° {badgeAngle.status}
-                </text>
-              </g>
+            {showVideo && (
+              <button onClick={resetSession} className="btn">{mode === "camera" ? "Stop camera" : "Choose another video"}</button>
             )}
-          </svg>
-          </>
-        )}
+          </div>
 
-        <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 h-8 bg-gradient-to-t from-black/60 to-transparent" />
+          <div className="relative flex min-h-64 items-center justify-center overflow-hidden rounded-lg bg-black">
+            <div
+              className={showVideo ? "relative" : "hidden"}
+              style={{ aspectRatio: aspect, width: `min(100%, calc(70dvh * ${aspect}))` }}
+            >
+              <video
+                ref={videoRef}
+                className={cn("absolute inset-0 h-full w-full", mode === "camera" && mirrored && "-scale-x-100")}
+                playsInline
+                muted
+                autoPlay
+                loop
+                onLoadedData={handleVideoReady}
+                onError={() => {
+                  if (mode === "upload" && fileUrlRef.current) {
+                    resetSession();
+                    setError("This browser can't play that video. Try an MP4 or WebM.");
+                  }
+                }}
+              />
+              {showVideo && joints.length > 0 && (
+                <svg className="absolute inset-0 h-full w-full" viewBox={`0 0 ${frameWidth} 100`} aria-hidden>
+                  {showAllLandmarks && POSE_CONNECTIONS.map(([from, to]) => {
+                    const a = joints.find((j) => j.id === LANDMARK_LABELS[from]);
+                    const b = joints.find((j) => j.id === LANDMARK_LABELS[to]);
+                    if (!a || !b) return null;
+                    return <line key={`${from}-${to}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--teal-light)" strokeWidth={0.3} opacity={0.6} />;
+                  })}
 
-        <div className="pointer-events-none absolute bottom-2 left-3 z-30 flex items-center gap-2">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--teal-accent)] animate-pulse" />
-          <span className="text-[9px] tracking-[0.15em] text-[var(--teal-muted)] font-heading-tech uppercase">
-            {exercise} · {sport}
-          </span>
-        </div>
+                  {showTrail && poseHistory.map((snapshot, frame) =>
+                    exerciseFocus.landmarks.map((landmark) => {
+                      const point = snapshot[LANDMARK_LABELS[landmark]];
+                      if (!point) return null;
+                      const age = poseHistory.length - 1 - frame;
+                      return (
+                        <circle
+                          key={`${frame}-${landmark}`}
+                          cx={toFrameX(point.x)}
+                          cy={point.y}
+                          r={0.6}
+                          fill="var(--accent)"
+                          opacity={Math.exp(-age * 0.1)}
+                        />
+                      );
+                    }),
+                  )}
 
-        {loading && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="absolute right-3 top-3 z-20 rounded bg-black/80 border border-[var(--teal-accent)]/30 px-3 py-1.5 text-xs text-[var(--teal-accent)] font-heading-tech backdrop-blur-sm shadow-[0_0_12px_rgba(121,187,195,0.15)]"
-          >
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--teal-accent)] mr-1.5 animate-pulse align-middle" />
-            Analyzing...
-          </motion.div>
-        )}
+                  {filteredBones.map((bone) => (
+                    <line
+                      key={`${bone.fromIdx}-${bone.toIdx}`}
+                      x1={bone.x1} y1={bone.y1} x2={bone.x2} y2={bone.y2}
+                      stroke={statusColor(analysis ? getBoneStatus(bone.fromIdx, bone.toIdx, analysis.angles) : null)}
+                      strokeWidth={0.9}
+                      strokeLinecap="round"
+                    />
+                  ))}
 
-        {detectorReady && showVideo && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="absolute left-3 top-3 z-20 rounded bg-black/80 border border-green-400/30 px-2 py-1 text-[9px] text-green-300 font-heading-tech backdrop-blur-sm tracking-wider uppercase shadow-[0_0_10px_rgba(74,222,128,0.1)]"
-          >
-            <span className="inline-block w-1 h-1 rounded-full bg-green-400 mr-1.5 align-middle animate-pulse" />
-            Tracking
-          </motion.div>
-        )}
-      </div>
+                  {(showAllLandmarks ? joints : visibleJoints).map((j) => (
+                    <circle key={j.id} cx={j.x} cy={j.y} r={visibleJointMap.has(j.id) ? 1.2 : 0.6} fill="#fff" opacity={j.confidence < 0.5 ? 0.5 : 1} />
+                  ))}
 
-      <AnimatePresence>
-        {error && (
-          <motion.p
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="text-xs text-[var(--danger)]"
-          >
-            {error}
-          </motion.p>
-        )}
-      </AnimatePresence>
+                  {anglesToShow.map((angle) =>
+                    ANGLE_LANDMARK_TRIPLES[angle.joint.toLowerCase()]?.map(([outerA, center, outerB]) => {
+                      const byIndex = (i: number) => joints.find((j) => j.id === LANDMARK_LABELS[i]);
+                      const a = byIndex(outerA);
+                      const c = byIndex(center);
+                      const b = byIndex(outerB);
+                      if (!a || !b || !c) return null;
+                      return (
+                        <path
+                          key={`${angle.joint}-${center}`}
+                          d={arcPath(c.x, c.y, a.x, a.y, b.x, b.y, 5)}
+                          fill="none"
+                          stroke={statusColor(angle.status)}
+                          strokeWidth={0.6}
+                        />
+                      );
+                    }),
+                  )}
+                </svg>
+              )}
+            </div>
+            <canvas ref={captureRef} className="hidden" />
 
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ staggerChildren: 0.05 }}
-        className="grid gap-3 lg:grid-cols-3"
-      >
-        <BentoCard variant="elevated">
-          <div className="p-4">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] mb-1 font-heading-tech flex items-center gap-1.5">
-              <span className="inline-block w-1 h-1 bg-[var(--teal-accent)] opacity-60" />
-              Form Score
-            </p>
-            <p className="text-2xl font-light text-[var(--teal-light)] font-ui-mono">
-              {score !== null ? (
-                <>
-                  <span className="text-[var(--teal-accent)]">{score}</span>
-                  <span className="text-xs text-[var(--teal-muted)] font-heading-tech">/100</span>
-                </>
-              ) : "\u2014"}
-            </p>
-            {score !== null && (
-              <div className="mt-2 h-[2px] w-full rounded-full bg-[var(--teal-dark)]/30 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-700 ease-out"
-                  style={{
-                    width: `${score}%`,
-                    background: score > 70
-                      ? "linear-gradient(90deg, var(--teal-accent), var(--teal-light))"
-                      : score > 40
-                        ? "linear-gradient(90deg, var(--warning), #fbbf24)"
-                        : "linear-gradient(90deg, var(--danger), #f87171)",
-                    boxShadow: "0 0 8px rgba(121,187,195,0.3)",
-                  }}
-                />
+            {!showVideo && mode === "camera" && (
+              <div className="max-w-md px-4 py-10 text-center">
+                <Video className="mx-auto size-6 text-muted" strokeWidth={1.5} aria-hidden />
+                <p className="mt-3 text-base font-medium">
+                  {cameraState === "blocked" ? "The camera isn't available" : "Stand back so your whole body fits"}
+                </p>
+                <p className="mt-1 text-muted">
+                  {cameraState === "blocked"
+                    ? "Allow camera access in your browser settings and try again, or upload a video."
+                    : "While the camera is on, a still is sent to the AI service every 3 seconds to be scored."}
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  <button onClick={startCamera} disabled={cameraState === "starting"} className="btn btn-primary">
+                    {cameraState === "starting" ? "Starting…" : cameraState === "blocked" ? "Try again" : "Start camera"}
+                  </button>
+                  {cameraState === "blocked" && <button onClick={() => handleModeChange("upload")} className="btn">Upload a video</button>}
+                </div>
               </div>
             )}
-          </div>
-        </BentoCard>
-        <BentoCard variant="compact">
-          <div className="p-4">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] mb-1 font-heading-tech flex items-center gap-1.5">
-              <span className="inline-block w-1 h-1 bg-[var(--teal-accent)] opacity-60" />
-              Risk Level
-            </p>
-            <div className="flex items-center gap-2">
-              {risk && (
-                <span className="inline-block w-2 h-2 rounded-full animate-pulse"
-                  style={{
-                    backgroundColor: risk === "critical" || risk === "high" ? "var(--danger)"
-                      : risk === "moderate" ? "var(--warning)"
-                      : "var(--success)",
-                    boxShadow: risk === "critical" || risk === "high" ? "0 0 6px var(--danger)"
-                      : risk === "moderate" ? "0 0 6px var(--warning)"
-                      : "0 0 6px var(--success)",
-                  }}
-                />
-              )}
-              <p
-                className={`text-2xl font-light capitalize font-ui-mono ${
-                  risk === "critical" || risk === "high"
-                    ? "text-[var(--danger)]"
-                    : risk === "moderate"
-                      ? "text-[var(--warning)]"
-                      : "text-[var(--success)]"
-                }`}
+
+            {!showVideo && mode === "upload" && (
+              <div
+                onDrop={handleDrop}
+                onDragOver={(e) => e.preventDefault()}
+                className="flex w-full flex-col items-center rounded-lg border border-dashed border-control px-4 py-12 text-center"
               >
-                {risk ?? "\u2014"}
-              </p>
-            </div>
+                <Upload className="size-6 text-muted" strokeWidth={1.5} aria-hidden />
+                <p className="mt-3 text-base font-medium">{fileName ? `Opening ${fileName}…` : "Drop a video of one lift here"}</p>
+                <p className="mt-1 text-muted">MP4, MOV or WebM. A still is sent to the AI service every 3 seconds.</p>
+                <button onClick={() => fileInputRef.current?.click()} className="btn btn-primary mt-5">Choose a video</button>
+              </div>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/*"
+              className="hidden"
+              aria-label="Video file"
+              onChange={(e) => {
+                handleFile(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
+            />
           </div>
-        </BentoCard>
-        <BentoCard variant="compact">
-          <div className="p-4">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] mb-1 font-heading-tech flex items-center gap-1.5">
-              <span className="inline-block w-1 h-1 bg-[var(--teal-accent)] opacity-60" />
-              Joints Tracked
-            </p>
-            <p className="text-2xl font-light text-[var(--teal-light)] font-ui-mono">
-              {visibleJoints.length > 0 ? (
-                <><span className="text-[var(--teal-accent)]">{visibleJoints.length}</span><span className="text-sm text-[var(--teal-muted)] font-heading-tech">/{joints.length}</span></>
-              ) : "\u2014"}
-            </p>
+
+          <div className="mt-3 flex min-h-10 flex-wrap items-center gap-2">
+            {showVideo && (
+              <>
+                <Toggle on={showAllLandmarks} onClick={() => setShowAllLandmarks((p) => !p)}>All joints</Toggle>
+                <Toggle on={showTrail} onClick={() => setShowTrail((p) => !p)}>Trail</Toggle>
+                {mode === "camera" && <Toggle on={mirrored} onClick={() => setMirrored((p) => !p)}>Mirror</Toggle>}
+              </>
+            )}
+            <Toggle on={audioEnabled} onClick={() => setAudioEnabled((p) => !p)}>{speaking ? "Speaking…" : "Read cues aloud"}</Toggle>
+            <span role="status" className="meta ml-auto">{status}</span>
           </div>
-        </BentoCard>
-      </motion.div>
+          {error && <p role="alert" className="notice notice-bad mt-3">{error}</p>}
+        </section>
 
-      <FormRiskAlert analysis={analysis} exerciseName={exercise} />
+        <div className="grid gap-4">
+          <section className="panel grid gap-4">
+            <label>
+              <span className="field-label">Exercise</span>
+              <select value={exercise} onChange={(e) => setExercise(e.target.value as Exercise)} className="field">
+                {filteredExercises.map((ex) => <option key={ex} value={ex}>{ex}</option>)}
+              </select>
+            </label>
+            <label>
+              <span className="field-label">Sport</span>
+              <select value={sport} onChange={(e) => setSport(e.target.value as Sport)} className="field">
+                {SPORTS.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+          </section>
 
-      {cues.length > 0 && (
-        <BentoCard variant="flat" hoverEffect="none">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="p-4"
-          >
-            <p className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] mb-3 font-heading-tech flex items-center gap-1.5">
-              <span className="inline-block w-1 h-1 bg-[var(--teal-accent)] opacity-60" />
-              Coaching Cues
+          <section className="panel">
+            <h2 className="section-title">Form score</h2>
+            <p className="num mt-2 text-4xl font-medium">
+              {score ?? <span className="text-faint">–</span>}
+              <span className="ml-1.5 text-lg text-muted">/ 100</span>
             </p>
-            <ul className="space-y-1.5">
-              {cues.map((cue, i) => (
-                <motion.li
-                  key={i}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.1 }}
-                  className="flex items-start gap-2 text-sm text-[var(--teal-light)]"
-                >
-                  <span className="mt-0.5 shrink-0 flex items-center justify-center w-4 h-4 rounded-full border border-[var(--teal-accent)]/30 text-[9px] text-[var(--teal-accent)] font-ui-mono">
-                    {i + 1}
-                  </span>
-                  {cue}
-                </motion.li>
-              ))}
+            <div className="bar mt-3" aria-hidden><span style={{ width: `${score ?? 0}%` }} /></div>
+            <dl className="rows mt-4">
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-muted">Injury risk</dt>
+                <dd>
+                  {risk
+                    ? <span className={cn("tag capitalize", risk === "low" ? "tag-good" : risk === "moderate" ? "tag-warn" : "tag-bad")}>{risk}</span>
+                    : <span className="text-faint">–</span>}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between py-2.5">
+                <dt className="text-muted">Joints in view</dt>
+                <dd className="num">
+                  {joints.length > 0 ? `${visibleJoints.length} of ${exerciseFocus.landmarks.length}` : <span className="text-faint">–</span>}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      </div>
+
+      <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
+        <section className="panel">
+          <h2 className="section-title">Cues</h2>
+          {cues.length > 0 ? (
+            <ul className="rows mt-2 text-base">
+              {cues.map((cue, i) => <li key={i} className="py-2.5">{cue}</li>)}
             </ul>
-          </motion.div>
-        </BentoCard>
-      )}
+          ) : (
+            <p className="empty mt-4">What to change on your next rep shows up here.</p>
+          )}
+        </section>
+        <FormRiskAlert analysis={analysis} exerciseName={exercise} />
+      </div>
 
-      <CoachAdvice context="form-analysis" placeholder="Ask your coach about this form analysis..." />
-    </div>
+      <div className="mt-4">
+        <CoachAdvice context={`form-analysis, exercise: ${exercise}`} placeholder={`Ask about your ${exercise.toLowerCase()}`} />
+      </div>
+    </>
+  );
+}
+
+function statusColor(status: string | null): string {
+  if (status === "warning") return "var(--warning)";
+  if (status === "poor" || status === "critical") return "var(--danger)";
+  return "var(--accent)";
+}
+
+function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} className={cn("btn px-3", on ? "border-fg bg-active" : "text-muted")}>
+      {children}
+    </button>
   );
 }

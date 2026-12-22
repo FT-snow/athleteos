@@ -106,6 +106,8 @@ export function useDailyNutrition() {
   }, [date, convexReady]);
 
   useEffect(() => {
+    // Empty means storage has not been read yet; saving now would wipe it.
+    if (logs.length === 0) return;
     saveLogs(logs);
   }, [logs]);
 
@@ -173,12 +175,9 @@ export function useDailyNutrition() {
   const removeMeal = useCallback(
     async (mealId: string) => {
       setLogs((prev) => {
-        const next = [...prev];
-        const day = next.find((l) => l.date === date);
-        if (day) {
-          day.meals = day.meals.filter((m) => m.id !== mealId);
-        }
-        return next;
+        return prev.map((l) =>
+          l.date === date ? { ...l, meals: l.meals.filter((m) => m.id !== mealId) } : l,
+        );
       });
 
       if (convexUserId) {

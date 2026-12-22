@@ -34,19 +34,23 @@ export const NUTRIENT_DEFS: NutrientDef[] = [
 
 export type NutrientMap = Record<string, number>;
 
-export function getStatus(current: number, target: number): 'good' | 'warning' | 'over' {
-  if (target <= 0) return 'good';
-  const ratio = current / target;
-  if (ratio > 1.0) return 'over';
-  if (ratio >= 0.9) return 'good';
-  return 'warning';
+// Nutrients where the target is a ceiling, so going past it is worth flagging.
+const LIMITS = new Set(['sugars_g', 'saturated_fat_g', 'sodium_g']);
+
+export function isOverLimit(def: NutrientDef, current: number): boolean {
+  return LIMITS.has(def.key) && current > def.target;
 }
 
-export const STATUS_COLORS = {
-  good: '#22c55e',
-  warning: '#f59e0b',
-  over: '#ef4444',
-};
+// Micronutrients are stored in grams; show them in the unit people read on a label.
+export function formatNutrient(def: NutrientDef, grams: number): { value: string; target: string; unit: string } {
+  const [scale, unit] =
+    def.category === 'macro' ? [1, def.unit] : def.target < 0.001 ? [1e6, 'µg'] : [1e3, 'mg'];
+  const format = (n: number) => {
+    const scaled = n * scale;
+    return scaled.toLocaleString('en-US', { maximumFractionDigits: scaled < 10 && unit !== 'kcal' ? 1 : 0 });
+  };
+  return { value: format(grams), target: format(def.target), unit };
+}
 
 export const MACRO_CALORIES: Record<string, number> = {
   protein_g: 4,

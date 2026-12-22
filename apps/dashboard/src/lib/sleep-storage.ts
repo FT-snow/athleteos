@@ -25,7 +25,9 @@ export function calcDuration(bedtime: string, waketime: string): number {
   return Math.round(((wakeMinutes - bedMinutes) / 60) * 10) / 10
 }
 
-export function getAllSleepLogs(): SleepEntry[] {
+const CHECK_IN_NOTE = "Daily check-in"
+
+function readStoredLogs(): SleepEntry[] {
   if (typeof window === "undefined") return []
   try {
     const raw = localStorage.getItem(KEY)
@@ -36,8 +38,15 @@ export function getAllSleepLogs(): SleepEntry[] {
   }
 }
 
+// Check-ins store quality out of 10 while the sleep form stores 1-5 stars; every reader expects stars.
+export function getAllSleepLogs(): SleepEntry[] {
+  return readStoredLogs().map((l) =>
+    l.notes === CHECK_IN_NOTE ? { ...l, quality: Math.round(l.quality) / 2 } : l,
+  )
+}
+
 export function addDurationLog(date: string, duration: number, quality: number): SleepEntry {
-  const logs = getAllSleepLogs()
+  const logs = readStoredLogs().filter((l) => !(l.date === date && l.notes === CHECK_IN_NOTE))
   const bedHour = 22
   const wakeHour = Math.floor((bedHour + duration) % 24)
   const wakeMin = Math.round(((bedHour + duration) % 1) * 60)
@@ -48,7 +57,7 @@ export function addDurationLog(date: string, duration: number, quality: number):
     waketime: `${String(wakeHour).padStart(2, "0")}:${String(wakeMin).padStart(2, "0")}`,
     duration,
     quality,
-    notes: "Daily check-in",
+    notes: CHECK_IN_NOTE,
   }
   const updated = [newEntry, ...logs]
   localStorage.setItem(KEY, JSON.stringify(updated))
@@ -56,7 +65,7 @@ export function addDurationLog(date: string, duration: number, quality: number):
 }
 
 export function addSleepLog(entry: Omit<SleepEntry, "id" | "duration">): SleepEntry {
-  const logs = getAllSleepLogs()
+  const logs = readStoredLogs()
   const newEntry: SleepEntry = {
     ...entry,
     id: generateId(),
@@ -68,7 +77,7 @@ export function addSleepLog(entry: Omit<SleepEntry, "id" | "duration">): SleepEn
 }
 
 export function deleteSleepLog(id: string): void {
-  const logs = getAllSleepLogs()
+  const logs = readStoredLogs()
   const updated = logs.filter((l) => l.id !== id)
   localStorage.setItem(KEY, JSON.stringify(updated))
 }

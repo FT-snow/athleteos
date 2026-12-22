@@ -2,32 +2,19 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useAuthActions, useConvexAuth } from "@convex-dev/auth/react";
-import MagicRings from "@/components/MagicRings";
+import { BrandVideo } from "@/components/BrandVideo";
+import { Wordmark } from "@/components/Wordmark";
 
-function AuthLoadingOverlay({ message }: { message: string }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black">
-      <div className="absolute inset-0 blur-md opacity-75">
-        <MagicRings
-          color="#CFF2EF"
-          colorTwo="#E8F8F6"
-          ringCount={8}
-          lineThickness={3}
-          opacity={0.65}
-          followMouse
-          speed={1.5}
-        />
-      </div>
-      <div className="relative z-10 flex flex-col items-center gap-4">
-        <h1 className="text-6xl font-bold tracking-tighter text-[var(--teal-accent)]" style={{ fontFamily: "var(--font-display)" }}>
-          Athlete.os
-        </h1>
-        <p className="text-[10px] tracking-[0.3em] text-[var(--teal-muted)] uppercase" style={{ fontFamily: "var(--font-display)", fontWeight: 500 }}>
-          {message}
-        </p>
-      </div>
-    </div>
-  );
+type Flow = "signIn" | "signUp";
+
+function describeError(err: unknown, flow: Flow): string {
+  const raw = err instanceof Error ? err.message : "";
+  if (/network|fetch|offline/i.test(raw)) return "We couldn't reach the server. Check your connection and try again.";
+  if (/TooManyFailedAttempts/i.test(raw)) return "Too many attempts. Wait a few minutes, then try again.";
+  if (/Invalid password/i.test(raw)) return "Use a password with at least 8 characters.";
+  if (/already exists/i.test(raw)) return "An account with this email already exists. Sign in instead.";
+  if (flow === "signUp") return "We couldn't create the account. Check your details, or sign in if you already have one.";
+  return "We couldn't sign you in. Check your email and password, then try again.";
 }
 
 export default function LoginPage() {
@@ -35,7 +22,8 @@ export default function LoginPage() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [flow, setFlow] = useState<"signIn" | "signUp">("signIn");
+  const [showPassword, setShowPassword] = useState(false);
+  const [flow, setFlow] = useState<Flow>("signIn");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const freshSignIn = useRef(false);
@@ -48,99 +36,101 @@ export default function LoginPage() {
     }
   }, [isAuthenticated, isLoading]);
 
-  if (submitting) {
-    return <AuthLoadingOverlay message="Signing in..." />;
-  }
-
-  if (isAuthenticated) {
-    return <AuthLoadingOverlay message="Redirecting..." />;
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setSubmitting(true);
+    freshSignIn.current = true;
     try {
       await signIn("password", { email, password, flow });
-      freshSignIn.current = true;
-    } catch (err: any) {
-      setError(err?.message ?? "Authentication failed. Please try again.");
+    } catch (err) {
+      freshSignIn.current = false;
+      setError(describeError(err, flow));
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-black p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <h1 className="font-display-athletic text-3xl font-medium tracking-tighter text-[var(--foreground)]">
-            Athlete<span className="text-[var(--teal-accent)]">.OS</span>
-          </h1>
-          <p className="mt-2 text-xs tracking-[0.2em] text-[var(--teal-muted)] uppercase font-heading-tech">
-            Performance Intelligence
-          </p>
-        </div>
+  const isSignIn = flow === "signIn";
+  const busy = submitting || isAuthenticated;
 
-        <div className="rounded-2xl border border-[var(--teal-dark)]/30 bg-gradient-to-br from-[rgba(20,20,24,0.85)] via-[rgba(20,20,24,0.7)] to-[var(--teal-dark)]/5 p-6 backdrop-blur-sm">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1">
-              <label htmlFor="email" className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-ui">
-                Email
-              </label>
+  return (
+    <main className="grid min-h-dvh grid-rows-[200px_1fr] lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:grid-rows-1">
+      <div className="relative overflow-hidden bg-surface">
+        <BrandVideo className="absolute inset-0 object-[62%_30%] lg:object-[64%_50%]" />
+      </div>
+
+      <div className="flex items-start justify-center px-4 py-8 sm:px-8 lg:items-center">
+        <div className="w-full max-w-sm">
+          <Wordmark className="text-3xl" />
+          <h1 className="title mt-8">{isSignIn ? "Sign in" : "Create your account"}</h1>
+          <p className="mt-2 text-base text-muted">
+            Lifting form, sleep, food and recovery in one daily check-in.
+          </p>
+
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <div>
+              <label htmlFor="email" className="field-label">Email</label>
               <input
                 id="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-lg border border-[var(--teal-dark)]/40 bg-black/40 px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
+                aria-describedby={error ? "login-error" : undefined}
+                className="field"
               />
             </div>
 
-            <div className="space-y-1">
-              <label htmlFor="password" className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-ui">
-                Password
-              </label>
+            <div>
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="password" className="field-label">Password</label>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-pressed={showPassword}
+                  aria-label="Show password"
+                  className="-my-2 rounded px-1 py-2 text-sm text-muted hover:text-fg"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
               <input
                 id="password"
-                type="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={isSignIn ? "current-password" : "new-password"}
+                minLength={isSignIn ? undefined : 8}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full rounded-lg border border-[var(--teal-dark)]/40 bg-black/40 px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
+                aria-describedby={error ? "login-error" : isSignIn ? undefined : "password-hint"}
+                className="field"
               />
+              {!isSignIn && <p id="password-hint" className="meta mt-2">At least 8 characters.</p>}
             </div>
 
             {error && (
-              <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-3 py-2">
-                <p className="text-xs text-[var(--danger)]">{error}</p>
-              </div>
+              <p id="login-error" role="alert" className="notice notice-bad">{error}</p>
             )}
 
-            <button
-              type="submit"
-              disabled={submitting || isLoading}
-              className="w-full rounded-lg bg-[var(--teal-accent)] px-4 py-2.5 text-sm font-semibold text-black transition-all hover:bg-[var(--teal-mid)] active:scale-[0.98] disabled:opacity-50"
-            >
-              {flow === "signIn" ? "Sign In" : "Create Account"}
+            <button type="submit" disabled={busy || isLoading} className="btn btn-primary min-h-12 w-full text-base">
+              {isAuthenticated ? "Opening your dashboard…" : submitting ? (isSignIn ? "Signing in…" : "Creating account…") : isSignIn ? "Sign in" : "Create account"}
             </button>
           </form>
 
-          <div className="mt-4 text-center">
+          <p className="mt-6 text-muted">
+            {isSignIn ? "New to Athlete.OS?" : "Already have an account?"}{" "}
             <button
               type="button"
-              onClick={() => { setFlow(flow === "signIn" ? "signUp" : "signIn"); setError(""); }}
-              className="text-xs text-[var(--teal-muted)] transition-colors hover:text-[var(--teal-accent)]"
+              disabled={busy}
+              onClick={() => { setFlow(isSignIn ? "signUp" : "signIn"); setError(""); }}
+              className="rounded px-1 py-2 font-medium text-fg underline underline-offset-4 hover:text-accent"
             >
-              {flow === "signIn"
-                ? "Don't have an account? Sign Up"
-                : "Already have an account? Sign In"}
+              {isSignIn ? "Create an account" : "Sign in"}
             </button>
-          </div>
+          </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

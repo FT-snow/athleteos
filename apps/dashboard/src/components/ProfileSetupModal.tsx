@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { useMutation } from "convex/react"
 import { api } from "@convex/api"
+import { Modal } from "@/components/ui/modal"
+import { cn } from "@/lib/utils"
 import type { ProfileData } from "@/lib/profile-storage"
 
 interface ProfileSetupModalProps {
@@ -64,8 +66,6 @@ export function ProfileSetupModal({ isOpen, athleteId, onComplete }: ProfileSetu
 
   const saveProfile = useMutation(api.athletes.createOrUpdate)
 
-  if (!isOpen) return null
-
   const totalSteps = 4
 
   const handleNext = () => {
@@ -80,8 +80,8 @@ export function ProfileSetupModal({ isOpen, athleteId, onComplete }: ProfileSetu
     switch (step) {
       case 0: return name.trim().length > 0 && username.trim().length > 0 && age !== "" && birthday.length > 0
       case 1: return weight !== "" && height !== ""
-      case 2: return gender.length > 0
-      case 3: return sport.length > 0
+      case 2: return gender.length > 0 && (gender !== "Other" || genderOther.trim().length > 0)
+      case 3: return sport.length > 0 && (sport !== "Other" || sportOther.trim().length > 0)
       default: return true
     }
   }
@@ -122,236 +122,165 @@ export function ProfileSetupModal({ isOpen, athleteId, onComplete }: ProfileSetu
     onComplete(profile)
   }
 
-  const stepLabels = ["About You", "Body Stats", "Gender", "Sport"]
+  const stepLabels = ["About you", "Height and weight", "Gender", "Main sport"]
+  const isLastStep = step === totalSteps - 1
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-6 shadow-2xl">
-        <div className="mb-6 flex items-center justify-between border-b border-[var(--border)] pb-4">
-          <div>
-            <h2 className="font-display-athletic text-xl font-medium tracking-tighter text-[var(--foreground)]">
-              Set Up Your Profile
-            </h2>
-            <p className="text-xs text-[var(--teal-muted)] mt-1">{stepLabels[step]}</p>
-          </div>
-          <span className="rounded-full bg-[var(--teal-accent)]/10 px-3 py-1 text-[10px] text-[var(--teal-accent)] font-medium uppercase tracking-wider">
-            Step {step + 1} of {totalSteps}
-          </span>
-        </div>
-
-        <div className="my-8 min-h-[200px]">
-          {step === 0 && (
-            <div className="space-y-5">
-              <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your name"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Username
-                  </label>
-                  <input
-                    type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Choose a username"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Age
-                  </label>
-                  <input
-                    type="number"
-                    min={13}
-                    max={120}
-                    value={age}
-                    onChange={(e) => setAge(e.target.value === "" ? "" : Number(e.target.value))}
-                    placeholder="e.g. 25"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Birthday
-                  </label>
-                  <input
-                    type="date"
-                    value={birthday}
-                    onChange={(e) => setBirthday(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 1 && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Weight (kg)
-                  </label>
-                  <input
-                    type="number"
-                    min={20}
-                    max={400}
-                    step={0.1}
-                    value={weight}
-                    onChange={(e) => setWeight(e.target.value === "" ? "" : Number(e.target.value))}
-                    placeholder="e.g. 75"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Height (cm)
-                  </label>
-                  <input
-                    type="number"
-                    min={50}
-                    max={300}
-                    step={0.5}
-                    value={height}
-                    onChange={(e) => setHeight(e.target.value === "" ? "" : Number(e.target.value))}
-                    placeholder="e.g. 175"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-              </div>
-              <p className="text-[10px] text-[var(--teal-muted)] italic">
-                Used for personalized training and nutrition recommendations.
-              </p>
-            </div>
-          )}
-
-          {step === 2 && (
-            <div className="space-y-5">
-              <div className="space-y-1.5">
-                <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                  Gender
-                </label>
-                <div className="grid grid-cols-2 gap-2 max-h-[220px] overflow-y-auto pr-1">
-                  {GENDER_OPTIONS.map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setGender(option)}
-                      className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-all ${
-                        gender === option
-                          ? "border-[var(--teal-accent)] bg-[var(--teal-accent)]/10 text-[var(--teal-accent)]"
-                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--teal-dark)]"
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {gender === "Other" && (
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Specify
-                  </label>
-                  <input
-                    type="text"
-                    value={genderOther}
-                    onChange={(e) => setGenderOther(e.target.value)}
-                    placeholder="Enter your gender"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-5">
-              <div className="space-y-1.5">
-                <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                  Primary Sport
-                </label>
-                <div className="grid grid-cols-2 gap-2 max-h-[220px] overflow-y-auto pr-1">
-                  {SPORT_OPTIONS.map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => setSport(option)}
-                      className={`rounded-lg border px-3 py-2.5 text-left text-sm transition-all ${
-                        sport === option
-                          ? "border-[var(--teal-accent)] bg-[var(--teal-accent)]/10 text-[var(--teal-accent)]"
-                          : "border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:border-[var(--teal-dark)]"
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {sport === "Other" && (
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase tracking-widest text-[var(--teal-muted)] font-heading-tech">
-                    Specify Sport
-                  </label>
-                  <input
-                    type="text"
-                    value={sportOther}
-                    onChange={(e) => setSportOther(e.target.value)}
-                    placeholder="Enter your sport"
-                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2.5 text-sm text-[var(--foreground)] placeholder:text-[var(--teal-deep)] transition-all focus:border-[var(--teal-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-[var(--border)] pt-4">
-          <button
-            onClick={handlePrev}
-            disabled={step === 0}
-            className="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-2 text-xs font-medium text-[var(--teal-muted)] transition-all hover:border-[var(--teal-dark)] hover:text-[var(--foreground)] disabled:opacity-40"
-          >
-            Back
+    <Modal
+      open={isOpen}
+      title="Set up your profile"
+      description={`Step ${step + 1} of ${totalSteps}: ${stepLabels[step]}`}
+      footer={
+        <>
+          <button type="button" onClick={handlePrev} disabled={step === 0} className="btn">Back</button>
+          <button type="submit" form="profile-setup" disabled={!canGoNext() || saving} className="btn btn-primary ml-auto">
+            {saving ? "Saving…" : isLastStep ? "Finish" : "Next"}
           </button>
+        </>
+      }
+    >
+      <form
+        id="profile-setup"
+        className="min-h-64 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!canGoNext() || saving) return
+          if (isLastStep) handleFinish()
+          else handleNext()
+        }}
+      >
+        {step === 0 && (
+          <>
+            <Field label="Full name" id="setup-name">
+              <input id="setup-name" autoComplete="name" required value={name} onChange={(e) => setName(e.target.value)} className="field" />
+            </Field>
+            <Field label="Username" id="setup-username">
+              <input
+                id="setup-username"
+                autoComplete="username"
+                autoCapitalize="none"
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="field"
+              />
+            </Field>
+            <div className="grid grid-cols-[1fr_2fr] gap-3">
+              <Field label="Age" id="setup-age">
+                <input
+                  id="setup-age"
+                  type="number"
+                  inputMode="numeric"
+                  required
+                  min={13}
+                  max={120}
+                  value={age}
+                  onChange={(e) => setAge(e.target.value === "" ? "" : Number(e.target.value))}
+                  className="field"
+                />
+              </Field>
+              <Field label="Birthday" id="setup-birthday">
+                <input id="setup-birthday" type="date" required value={birthday} onChange={(e) => setBirthday(e.target.value)} className="field" />
+              </Field>
+            </div>
+          </>
+        )}
 
-          <div className="flex items-center gap-3">
-            {step === 0 && (
-              <p className="text-[10px] text-[var(--teal-muted)] italic">Fill in your details to continue</p>
+        {step === 1 && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Weight (kg)" id="setup-weight">
+                <input
+                  id="setup-weight"
+                  type="number"
+                  inputMode="decimal"
+                  required
+                  min={20}
+                  max={400}
+                  step={0.1}
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value === "" ? "" : Number(e.target.value))}
+                  className="field"
+                />
+              </Field>
+              <Field label="Height (cm)" id="setup-height">
+                <input
+                  id="setup-height"
+                  type="number"
+                  inputMode="decimal"
+                  required
+                  min={50}
+                  max={300}
+                  step={0.5}
+                  value={height}
+                  onChange={(e) => setHeight(e.target.value === "" ? "" : Number(e.target.value))}
+                  className="field"
+                />
+              </Field>
+            </div>
+            <p className="meta">Shown on your profile.</p>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <OptionGrid legend="Gender" name="gender" options={GENDER_OPTIONS} value={gender} onChange={setGender} />
+            {gender === "Other" && (
+              <Field label="Your gender" id="setup-gender-other">
+                <input id="setup-gender-other" required value={genderOther} onChange={(e) => setGenderOther(e.target.value)} className="field" />
+              </Field>
             )}
-            {step < totalSteps - 1 ? (
-              <button
-                onClick={handleNext}
-                disabled={!canGoNext()}
-                className="rounded-xl bg-[var(--teal-accent)] px-5 py-2 text-xs font-semibold text-black transition-all hover:bg-[var(--teal-mid)] disabled:opacity-40"
-              >
-                Next
-              </button>
-            ) : (
-              <button
-                onClick={handleFinish}
-                disabled={!canGoNext() || saving}
-                className="rounded-xl bg-[var(--teal-accent)] px-5 py-2 text-xs font-semibold text-black transition-all hover:bg-[var(--teal-mid)] disabled:opacity-40"
-              >
-                {saving ? "Saving..." : "Get Started"}
-              </button>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <OptionGrid legend="Main sport" name="sport" options={SPORT_OPTIONS} value={sport} onChange={setSport} />
+            {sport === "Other" && (
+              <Field label="Your sport" id="setup-sport-other">
+                <input id="setup-sport-other" required value={sportOther} onChange={(e) => setSportOther(e.target.value)} className="field" />
+              </Field>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        )}
+      </form>
+    </Modal>
+  )
+}
+
+function Field({ label, id, children }: { label: string; id: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label htmlFor={id} className="field-label">{label}</label>
+      {children}
     </div>
+  )
+}
+
+function OptionGrid({ legend, name, options, value, onChange }: {
+  legend: string
+  name: string
+  options: string[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <fieldset>
+      <legend className="sr-only">{legend}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {options.map((option) => (
+          <label
+            key={option}
+            className={cn(
+              "flex min-h-11 cursor-pointer items-center rounded-lg border px-3 py-2 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent",
+              value === option ? "border-fg bg-active font-medium" : "border-control text-muted hover:border-faint hover:text-fg",
+            )}
+          >
+            <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} className="sr-only" />
+            {option}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }

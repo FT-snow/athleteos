@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useQuery } from "convex/react"
 import { api } from "@convex/api"
 import { useConvexAuth } from "@convex-dev/auth/react"
+import { PageHeader } from "@/components/AppShell"
 import { SleepStats } from "./sleep-stats"
 import { SleepLogForm } from "./sleep-log-form"
 import { SleepHistory } from "./sleep-history"
@@ -15,24 +16,16 @@ export function SleepView() {
   const isAuthed = isAuthenticated && !isLoading && user !== undefined
   const convexUserId = isAuthed ? (user as any)?._id : undefined
 
-  const handleLogged = () => {
-    setRefreshKey((k) => k + 1)
-  }
+  const handleChange = () => setRefreshKey((k) => k + 1)
 
   return (
-    <div className="pb-24">
-      <div className="max-w-4xl mx-auto">
-        <div className="mb-6">
-          <h1 className="font-page-title text-[var(--foreground)]">Sleep Tracker</h1>
-          <p className="text-[var(--teal-muted)] mt-1 text-sm">
-            Log your sleep to power recovery recommendations and dashboard insights.
-          </p>
-        </div>
-
-        <SleepStats key={refreshKey} userId={convexUserId} />
-        <SleepLogForm onLogged={handleLogged} userId={convexUserId} />
-        <SleepHistory refreshKey={refreshKey} userId={convexUserId} />
+    <>
+      <PageHeader title="Sleep" description="Aim for 8 hours a night." />
+      <SleepStats refreshKey={refreshKey} userId={convexUserId} />
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <SleepLogForm onLogged={handleChange} userId={convexUserId} />
+        <SleepHistory refreshKey={refreshKey} onDeleted={handleChange} userId={convexUserId} />
       </div>
-    </div>
+    </>
   )
 }

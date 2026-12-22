@@ -1,104 +1,69 @@
 "use client"
 
-import { useEffect, useRef, useState, useCallback } from "react"
-import { Search, X, Trash2, Utensils } from "lucide-react"
-import { gsap } from "gsap"
-import { animate } from "animejs"
-import { motion } from "framer-motion"
+import { useState } from "react"
+import { Plus, Search, Trash2 } from "lucide-react"
+import { PageHeader } from "@/components/AppShell"
+import { Modal } from "@/components/ui/modal"
 import { useDailyNutrition } from "@/hooks/useDailyNutrition"
-import {
-  NUTRIENT_DEFS,
-  getStatus,
-  STATUS_COLORS,
-  MACRO_CALORIES,
-} from "@/lib/nutrient-data"
-import type { Cuisine } from "@/lib/nutrient-data"
+import { NUTRIENT_DEFS, MACRO_CALORIES, formatNutrient, isOverLimit } from "@/lib/nutrient-data"
+import { formatDay } from "@/lib/readiness"
+import type { Cuisine, NutrientDef, NutrientMap } from "@/lib/nutrient-data"
+import { cn } from "@/lib/utils"
 
-function NutrientBar({ def, current }: { def: typeof NUTRIENT_DEFS[0]; current: number }) {
-  const pct = Math.min((current / def.target) * 100, 100)
-  const status = getStatus(current, def.target)
-  const color = STATUS_COLORS[status]
+const byKey = (key: string) => NUTRIENT_DEFS.find((d) => d.key === key)!
+const CALORIES = byKey("calories")
+const MACROS = ["protein_g", "carbs_g", "fats_g"].map(byKey)
+const VITAMINS = NUTRIENT_DEFS.filter((d) => d.subcategory === "vitamin")
+const MINERALS = NUTRIENT_DEFS.filter((d) => d.subcategory === "mineral")
+
+function NutrientBar({ def, current }: { def: NutrientDef; current: number }) {
+  const { value, target, unit } = formatNutrient(def, current)
+  const over = isOverLimit(def, current)
   return (
-    <div className="">
-      <div className="mb-0.5 flex items-center justify-between text-xs">
-        <span className="text-[var(--foreground)] font-ui">{def.label}</span>
-        <span className="tabular-nums text-[var(--teal-muted)] font-ui-mono">
-          {Math.round(current * 10) / 10}
-          <span className="text-[var(--teal-muted)]/50"> / {def.target}{def.unit}</span>
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span>{def.label}</span>
+        <span className="num text-muted">
+          <span className={over ? "text-danger" : "text-fg"}>{value}</span> / {target} {unit}{over && ", over limit"}
         </span>
       </div>
-      <div className="h-[2px] overflow-hidden rounded-[1px] bg-[rgba(255,255,255,0.08)]">
-        <motion.div
-          className="h-full rounded-[1px]"
-          style={{ backgroundColor: color }}
-          initial={{ width: 0 }}
-          whileInView={{ width: `${pct}%` }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6, ease: "easeOut", delay: 0.1 }}
-        />
+      <div className="bar mt-1.5" aria-hidden>
+        <span style={{ width: `${Math.min(current / def.target, 1) * 100}%`, ...(over && { background: "var(--danger)" }) }} />
       </div>
     </div>
   )
 }
 
-function NutrientSection({ title, defs, totals }: { title: string; defs: typeof NUTRIENT_DEFS; totals: Record<string, number> }) {
+function MacroPanel({ def, totals }: { def: NutrientDef; totals: NutrientMap }) {
+  const current = totals[def.key] || 0
+  const { value, target, unit } = formatNutrient(def, current)
+  const children = NUTRIENT_DEFS.filter((d) => d.parent === def.key)
   return (
-    <div className="rounded-[4px] border border-[rgba(121,187,195,0.12)] bg-[rgba(5,14,18,0.75)] p-6 transition-colors duration-250 hover:border-[rgba(121,187,195,0.40)]">
-      <h3 className="mb-4 font-label text-[var(--teal-muted)]">{title}</h3>
-      <div className="space-y-3">
-        {defs.map(def => (
-          <NutrientBar key={def.key} def={def} current={totals[def.key] || 0} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function MacroRing({ label, kcal, totalKcal, color, trackColor }: {
-  label: string; kcal: number; totalKcal: number; color: string; trackColor: string;
-}) {
-  const ringRef = useRef<SVGCircleElement>(null);
-  const countRef = useRef<HTMLSpanElement>(null);
-  const animated = useRef(false);
-  const animRef = useRef<ReturnType<typeof animate> | null>(null);
-  const size = label === "Protein" ? 120 : label === "Carbs" ? 96 : 80;
-  const stroke = 8;
-  const r = 48;
-  const circumference = 2 * Math.PI * r;
-  const pct = totalKcal > 0 ? Math.min(kcal / totalKcal, 1) : 0;
-  const fill = pct * circumference;
-
-  useEffect(() => {
-    const ring = ringRef.current;
-    const count = countRef.current;
-    if (!ring || !count) return;
-    animRef.current?.cancel();
-    if (!animated.current) {
-      animated.current = true;
-      gsap.set(ring, { strokeDasharray: circumference, strokeDashoffset: circumference });
-      animRef.current = animate(count, { innerText: [0, Math.round(kcal)], duration: 1200, ease: "outExpo", round: true });
-      gsap.to(ring, { strokeDashoffset: circumference - fill, duration: 1.2, ease: "power2.out" });
-    } else {
-      count.textContent = Math.round(kcal).toString();
-      gsap.to(ring, { strokeDashoffset: circumference - fill, duration: 0.4, ease: "power2.out" });
-    }
-    return () => { animRef.current?.cancel(); };
-  }, [kcal, fill, circumference]);
-
-  return (
-    <div className="flex flex-col items-center">
-      <div className="relative" style={{ width: size, height: size }}>
-        <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-          <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={stroke} />
-          <circle ref={ringRef} cx="60" cy="60" r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" />
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center flex-col">
-          <span className="font-label text-[10px] text-[var(--teal-muted)]">{label}</span>
-          <span className="font-ui-mono text-lg text-[var(--foreground)]"><span ref={countRef}>0</span></span>
+    <section className="bg-surface p-5">
+      <h3 className="text-muted">{def.label}</h3>
+      <p className="figure mt-1">
+        {value} <span className="text-sm text-muted">of {target} {unit}</span>
+      </p>
+      <div className="bar mt-3" aria-hidden><span style={{ width: `${Math.min(current / def.target, 1) * 100}%` }} /></div>
+      <p className="meta num mt-2">{Math.round(current * MACRO_CALORIES[def.key]).toLocaleString("en-US")} kcal</p>
+      {children.length > 0 && (
+        <div className="mt-4 space-y-3">
+          {children.map((d) => <NutrientBar key={d.key} def={d} current={totals[d.key] || 0} />)}
         </div>
+      )}
+    </section>
+  )
+}
+
+function MicroPanel({ title, defs, totals }: { title: string; defs: NutrientDef[]; totals: NutrientMap }) {
+  return (
+    <section className="panel">
+      <h2 className="section-title">{title}</h2>
+      <div className="mt-4 space-y-4">
+        {defs.map((d) => <NutrientBar key={d.key} def={d} current={totals[d.key] || 0} />)}
       </div>
-    </div>
-  );
+    </section>
+  )
 }
 
 export function NutriSyncView() {
@@ -117,7 +82,6 @@ export function NutriSyncView() {
 
   const [showFoodPicker, setShowFoodPicker] = useState(false)
   const [servings, setServings] = useState<Record<string, number>>({})
-  const logBtnRef = useRef<HTMLButtonElement>(null);
 
   const CUISINES: { key: Cuisine | 'all'; label: string }[] = [
     { key: 'all', label: 'All' },
@@ -141,13 +105,8 @@ export function NutriSyncView() {
     return acc
   }, {})
 
-  const macroDefs = NUTRIENT_DEFS.filter(d => d.category === 'macro' && !d.parent)
-  const microDefs = NUTRIENT_DEFS.filter(d => d.category === 'micro')
-
-  const proteinKcal = (totals.protein_g || 0) * (MACRO_CALORIES.protein_g || 4)
-  const carbsKcal = (totals.carbs_g || 0) * (MACRO_CALORIES.carbs_g || 4)
-  const fatKcal = (totals.fats_g || 0) * (MACRO_CALORIES.fats_g || 9)
-  const totalKcal = totals.calories || 0
+  const calories = totals.calories || 0
+  const remaining = CALORIES.target - calories
 
   const SERVING_OPTIONS = [0.5, 1, 1.5, 2]
 
@@ -159,182 +118,132 @@ export function NutriSyncView() {
     setShowFoodPicker(false)
   }
 
-  return (
-    <div className="min-h-screen pb-24">
-      <div className="mx-auto max-w-5xl">
-        {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div>
-              <p className="font-label text-[var(--teal-muted)]">{date}</p>
-            </div>
-          </div>
-          <button
-            ref={logBtnRef}
-            onClick={() => setShowFoodPicker(true)}
-            className="relative overflow-hidden rounded-[4px] border border-[#79BBC3] bg-transparent px-5 py-2 font-label text-[11px] tracking-[0.1em] text-[#79BBC3] transition-colors hover:text-black hover:bg-[#79BBC3]"
-          >
-            <span className="relative z-10 flex items-center gap-2">
-              <Utensils className="h-3 w-3" />
-              Log Food
-            </span>
-          </button>
-        </div>
+  const closePicker = () => {
+    setShowFoodPicker(false)
+    setSearch('')
+  }
 
-        {/* Cuisine Filter Tabs */}
-        <div className="mb-4 flex flex-wrap gap-2">
+  return (
+    <>
+      <PageHeader
+        title="NutriSync"
+        description={formatDay(date, { weekday: "long", month: "long", day: "numeric" })}
+        action={
+          <button onClick={() => setShowFoodPicker(true)} className="btn btn-primary">
+            <Plus className="size-4" strokeWidth={2} aria-hidden />
+            Log food
+          </button>
+        }
+      />
+
+      <section className="panel">
+        <h2 className="section-title">Energy</h2>
+        <p className="num mt-2 text-4xl font-medium">
+          {formatNutrient(CALORIES, calories).value}
+          <span className="ml-2 text-lg text-muted">of {formatNutrient(CALORIES, calories).target} kcal</span>
+        </p>
+        <div className="bar mt-4 h-2.5" aria-hidden><span style={{ width: `${Math.min(calories / CALORIES.target, 1) * 100}%` }} /></div>
+        <p className="num mt-2 text-muted">
+          {Math.round(Math.abs(remaining)).toLocaleString("en-US")} kcal {remaining >= 0 ? "left today" : "over today's target"}
+        </p>
+      </section>
+
+      <div className="mt-4 grid gap-px overflow-hidden rounded-2xl bg-rule md:grid-cols-3">
+        {MACROS.map((d) => <MacroPanel key={d.key} def={d} totals={totals} />)}
+      </div>
+
+      <section className="panel mt-4">
+        <h2 className="section-title">Today&apos;s log</h2>
+        {meals.length === 0 ? (
+          <div className="empty mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p>Nothing logged yet today.</p>
+            <button onClick={() => setShowFoodPicker(true)} className="btn">Log your first food</button>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-5">
+            {Object.entries(MEALTYPE_LABELS).filter(([key]) => groupedMeals[key]).map(([mealType, label]) => (
+              <div key={mealType}>
+                <h3 className="meta">{label}</h3>
+                <ul className="rows">
+                  {groupedMeals[mealType].map((m) => (
+                    <li key={m.id} className="flex items-center gap-3 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{m.name}</p>
+                        <p className="meta">{m.serving}</p>
+                      </div>
+                      <span className="num whitespace-nowrap">{Math.round(m.nutrients.calories || 0).toLocaleString("en-US")} kcal</span>
+                      <button onClick={() => removeMeal(m.id)} className="icon-btn hover:text-danger" aria-label={`Remove ${m.name}`}>
+                        <Trash2 className="size-4" strokeWidth={1.5} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
+        <MicroPanel title="Vitamins" defs={VITAMINS} totals={totals} />
+        <MicroPanel title="Minerals" defs={MINERALS} totals={totals} />
+      </div>
+
+      <Modal open={showFoodPicker} onClose={closePicker} title="Log food" className="h-[92dvh] sm:h-[80dvh]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" strokeWidth={1.5} aria-hidden />
+          <input
+            autoFocus
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search foods"
+            aria-label="Search foods"
+            className="field pl-10"
+          />
+        </div>
+        <div className="mt-3 flex gap-2 overflow-x-auto p-0.5" role="group" aria-label="Cuisine">
           {CUISINES.map((c) => (
             <button
               key={c.key}
               onClick={() => setCuisineFilter(c.key)}
-              className={`rounded-[4px] px-3 py-1.5 font-label text-[11px] tracking-[0.1em] transition-all ${
-                cuisineFilter === c.key
-                  ? 'border border-[#79BBC3] bg-[rgba(121,187,195,0.12)] text-[#A1D7D6]'
-                  : 'border-0 text-[rgba(255,255,255,0.35)] hover:text-[var(--teal-light)]'
-              }`}
+              aria-pressed={cuisineFilter === c.key}
+              className={cn("btn min-h-9 flex-none px-3", cuisineFilter === c.key ? "border-fg bg-active" : "text-muted")}
             >
               {c.label}
             </button>
           ))}
         </div>
 
-        {/* Macro Ring Summary */}
-        <div className="mb-6 rounded-[4px] border border-[rgba(121,187,195,0.12)] bg-[rgba(5,14,18,0.75)] p-6 transition-colors duration-250 hover:border-[rgba(121,187,195,0.40)]">
-          <p className="mb-5 font-label text-[var(--teal-muted)]">Daily Summary</p>
-          <div className="flex items-center justify-center gap-6 sm:gap-10 flex-wrap">
-            <MacroRing label="Protein" kcal={Math.round(proteinKcal)} totalKcal={totalKcal || 1} color="#79BBC3" trackColor="rgba(255,255,255,0.06)" />
-            <MacroRing label="Carbs" kcal={Math.round(carbsKcal)} totalKcal={totalKcal || 1} color="#A1D7D6" trackColor="rgba(255,255,255,0.06)" />
-            <MacroRing label="Fats" kcal={Math.round(fatKcal)} totalKcal={totalKcal || 1} color="#599BAE" trackColor="rgba(255,255,255,0.06)" />
-            <div className="text-center">
-              <p className="font-label text-[var(--teal-muted)]">Total Calories</p>
-              <p className="font-ui-mono text-3xl text-[var(--foreground)] mt-1">{totalKcal}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Macronutrients */}
-        <div className="mb-6 space-y-3">
-          <p className="font-label text-[var(--teal-muted)]">Macronutrients</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <NutrientSection title="Protein" defs={macroDefs.filter(d => d.subcategory === 'protein')} totals={totals} />
-            <NutrientSection title="Carbohydrates" defs={macroDefs.filter(d => d.subcategory === 'carbs')} totals={totals} />
-            <NutrientSection title="Fats" defs={macroDefs.filter(d => d.subcategory === 'fats')} totals={totals} />
-          </div>
-        </div>
-
-        {/* Micronutrients */}
-        <div className="mb-6 space-y-3">
-          <p className="font-label text-[var(--teal-muted)]">Micronutrients</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <NutrientSection title="Vitamins" defs={microDefs.filter(d => d.subcategory === 'vitamin')} totals={totals} />
-            <NutrientSection title="Minerals" defs={microDefs.filter(d => d.subcategory === 'mineral')} totals={totals} />
-          </div>
-        </div>
-
-        {/* Food Search Modal */}
-        {showFoodPicker && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[15vh]">
-            <div className="w-full max-w-lg rounded-[4px] border border-[rgba(121,187,195,0.12)] bg-[rgba(5,14,18,0.95)] shadow-2xl">
-              <div className="flex items-center gap-3 border-b border-[rgba(121,187,195,0.08)] px-4 py-3">
-                <Search className="h-4 w-4 text-[var(--teal-muted)]" />
-                <input
-                  autoFocus
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  placeholder="Search foods..."
-                  className="flex-1 border-none bg-transparent text-sm text-[var(--foreground)] placeholder-[var(--teal-muted)] outline-none font-ui"
-                />
-                <button onClick={() => { setShowFoodPicker(false); setSearch(''); }} className="text-[var(--teal-muted)] hover:text-[var(--foreground)]">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="max-h-64 space-y-1 overflow-y-auto p-2">
-                {filteredFoods.length === 0 && search.trim() ? (
-                  <p className="p-3 text-center text-xs text-[var(--teal-muted)]">No foods found</p>
-                ) : filteredFoods.length === 0 ? (
-                  <p className="p-3 text-center text-xs text-[var(--teal-muted)]">Type to search foods</p>
-                ) : (
-                  filteredFoods.map(food => {
-                    const selServings = servings[food.id] || 1
-                    return (
-                    <div key={food.id} className="rounded-[4px] px-3 py-2.5 transition-colors hover:bg-[rgba(121,187,195,0.06)]">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div>
-                          <div className="text-sm text-[var(--foreground)] font-ui">{food.name}</div>
-                          <div className="text-[10px] text-[var(--teal-muted)]">{food.serving} &middot; {Math.round(food.nutrients.calories * selServings)} kcal</div>
-                        </div>
-                        <button
-                          onClick={() => handleFoodClick(food)}
-                          className="font-label text-xs text-[var(--teal-accent)] whitespace-nowrap ml-2"
-                        >
-                          Add
-                        </button>
-                      </div>
-                      <div className="flex gap-1">
-                        {SERVING_OPTIONS.map((s) => (
-                          <button
-                            key={s}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setServings(prev => ({ ...prev, [food.id]: s }))
-                            }}
-                            className={`px-2.5 py-1 text-[11px] rounded-[2px] font-ui transition-colors ${
-                              selServings === s
-                                ? 'bg-[var(--teal-accent)] text-black'
-                                : 'border border-[rgba(121,187,195,0.3)] text-[var(--teal-muted)] hover:border-[var(--teal-light)] hover:text-[var(--teal-light)] bg-[rgba(121,187,195,0.06)]'
-                            }`}
-                          >
-                            {s}×
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    )
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Meal Log */}
-        <div className="rounded-[4px] border border-[rgba(121,187,195,0.12)] bg-[rgba(5,14,18,0.75)] p-6 transition-colors duration-250 hover:border-[rgba(121,187,195,0.40)]">
-          <div className="mb-4 flex items-center justify-between">
-            <p className="font-label text-[var(--teal-muted)]">Today&apos;s Log ({meals.length})</p>
-          </div>
-          {meals.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[var(--teal-muted)]">No meals logged yet. Tap Log Food to get started.</p>
-          ) : (
-            <div className="space-y-4">
-              {Object.entries(groupedMeals).map(([mealType, typeMeals]) => (
-                <div key={mealType}>
-                  <p className="mb-2 font-label text-[11px] text-[var(--teal-muted)]">
-                    {MEALTYPE_LABELS[mealType] || mealType} ({typeMeals.length})
-                  </p>
-                  <div className="space-y-2">
-                    {typeMeals.map(m => (
-                      <div key={m.id} className="flex items-center justify-between rounded-[4px] border border-[rgba(121,187,195,0.08)] bg-[rgba(0,0,0,0.3)] px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div>
-                            <div className="text-sm text-[var(--foreground)] font-ui">{m.name}</div>
-                            <div className="text-[10px] text-[var(--teal-muted)]">{m.serving}{m.cuisine ? ` \u00b7 ${m.cuisine.replace('-', ' ')}` : ''}</div>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs tabular-nums text-[var(--teal-muted)] font-ui-mono">{Math.round(m.nutrients.calories || 0)} kcal</span>
-                          <button onClick={() => removeMeal(m.id)} className="text-[var(--teal-muted)] hover:text-[#ef4444] transition-colors">
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+        {filteredFoods.length === 0 ? (
+          <p className="empty mt-4">
+            No food matches{search.trim() && ` “${search.trim()}”`}. Try another word{cuisineFilter !== "all" && " or choose All"}.
+          </p>
+        ) : (
+          <ul className="rows mt-2">
+            {filteredFoods.map((food) => {
+              const amount = servings[food.id] || 1
+              return (
+                <li key={food.id} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{food.name}</p>
+                    <p className="meta num">{food.serving}, {Math.round(food.nutrients.calories * amount)} kcal</p>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+                  <select
+                    value={amount}
+                    onChange={(e) => setServings((prev) => ({ ...prev, [food.id]: Number(e.target.value) }))}
+                    aria-label={`Servings of ${food.name}`}
+                    className="field w-20 flex-none"
+                  >
+                    {SERVING_OPTIONS.map((s) => <option key={s} value={s}>{s}×</option>)}
+                  </select>
+                  <button onClick={() => handleFoodClick(food)} className="btn flex-none" aria-label={`Add ${food.name}`}>Add</button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Modal>
+    </>
   )
 }

@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import { motion } from "framer-motion";
-import { animate } from "animejs";
+import { useState, useMemo } from "react";
+import { PageHeader } from "@/components/AppShell";
 import { SPORTS, MUSCLES } from "@/lib/athlete-data";
 import type { Sport, Muscle } from "@/lib/athlete-data";
 import {
@@ -39,7 +38,7 @@ const INJURY_TREND_MAP: Record<string, { painStart: number; painDrop: number; ro
   "knees": { painStart: 8, painDrop: 0.35, romStart: 65, romGain: 4, complianceBase: 85 },
   "shoulders": { painStart: 6, painDrop: 0.3, romStart: 80, romGain: 3, complianceBase: 60 },
   "back": { painStart: 7, painDrop: 0.25, romStart: 55, romGain: 5, complianceBase: 75 },
-  "ankles": { painStart: 5, painDrop: 0.3, romStart: 70, romGain: 4, complianceBase: 90 },
+  "ankles": { painStart: 5, painDrop: 0.3, romStart: 40, romGain: 3, complianceBase: 90 },
   "elbows": { painStart: 6, painDrop: 0.3, romStart: 75, romGain: 3.5, complianceBase: 70 },
   "wrists": { painStart: 5, painDrop: 0.25, romStart: 60, romGain: 5, complianceBase: 65 },
   "hips": { painStart: 7, painDrop: 0.2, romStart: 50, romGain: 4.5, complianceBase: 80 },
@@ -49,7 +48,7 @@ const INJURY_TREND_MAP: Record<string, { painStart: number; painDrop: number; ro
 };
 
 const ZONES = [
-  "all", "knees", "shoulders", "elbows", "back", "spine", "hips",
+  "All zones", "knees", "shoulders", "elbows", "back", "spine", "hips",
   "ankles", "wrists", "neck", "core", "glutes", "hamstrings", "quads",
 ] as const;
 
@@ -79,25 +78,20 @@ const INJURY_SPORT_MAP: Record<string, { sport: string; muscle: string }> = {
   "inj-10": { sport: "Football", muscle: "Quads" },
 };
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.05 } },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 12 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] as const } },
-};
-
-function AnimatedNumber({ value }: { value: number }) {
-  const ref = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    animate(ref.current, { innerText: [0, value], duration: 800, ease: "outExpo" });
-  }, [value]);
-
-  return <span ref={ref}>{value}</span>;
+function Filter<T extends string>({ label, value, options, onChange }: {
+  label: string;
+  value: T;
+  options: readonly T[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <label className="min-w-0">
+      <span className="field-label">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} className="field">
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </label>
+  );
 }
 
 export function RehabExplorer({
@@ -107,15 +101,15 @@ export function RehabExplorer({
   sport?: Sport;
   muscle?: Muscle;
 }) {
-  const [sport, setSport] = useState<Sport>(initialSport ?? "General Fitness");
+  const [sport, setSport] = useState<Sport>(initialSport && SPORTS.includes(initialSport) ? initialSport : "General Fitness");
   const [muscle, setMuscle] = useState<Muscle>(initialMuscle ?? "Full Body");
-  const [zoneFilter, setZoneFilter] = useState<string>("all");
+  const [zoneFilter, setZoneFilter] = useState<(typeof ZONES)[number]>("All zones");
   const [activeInjuryId, setActiveInjuryId] = useState<string>("inj-1");
 
   const filtered = useMemo(
     () =>
       MOCK_INJURIES.filter((i) => {
-        if (zoneFilter !== "all" && i.zone !== zoneFilter) return false;
+        if (zoneFilter !== "All zones" && i.zone !== zoneFilter) return false;
         const meta = INJURY_SPORT_MAP[i.id];
         if (sport !== "General Fitness" && meta && meta.sport !== sport) return false;
         if (muscle !== "Full Body" && meta && meta.muscle !== muscle) return false;
@@ -124,7 +118,7 @@ export function RehabExplorer({
     [zoneFilter, sport, muscle],
   );
 
-  const activeInjury = MOCK_INJURIES.find((i) => i.id === activeInjuryId) ?? filtered[0] ?? MOCK_INJURIES[0];
+  const activeInjury = filtered.find((i) => i.id === activeInjuryId) ?? filtered[0] ?? MOCK_INJURIES[0];
   const protocol = protocolLibrary.get(activeInjury.protocolId);
   const phase = activeInjury.status === "recovered" ? "return-to-sport" : "rehab";
   const protocolExercises = protocol?.phases[phase]?.exercises ?? [];
@@ -160,108 +154,75 @@ export function RehabExplorer({
   }), [activeInjury.id, trendConfig]);
 
   const latestROM = romEntries.length > 0 ? romEntries[romEntries.length - 1].rom : 60;
-  const targetROM = activeInjury.zone === "ankles" ? 50 : activeInjury.zone === "shoulders" ? 180 : activeInjury.zone === "hips" ? 120 : 140;
+  const targetROM = activeInjury.zone === "ankles" ? 70 : activeInjury.zone === "shoulders" ? 180 : activeInjury.zone === "hips" ? 120 : 140;
+
+  const clearFilters = () => {
+    setSport("General Fitness");
+    setMuscle("Full Body");
+    setZoneFilter("All zones");
+  };
 
   return (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      className="space-y-6"
-    >
-      <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-4">
-        <div className="flex items-center gap-2">
-          <label className="font-label text-[var(--teal-muted)]">Sport</label>
-          <select
-            value={sport}
-            onChange={(e) => setSport(e.target.value as Sport)}
-            className="rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(5,14,18,0.8)] px-3 py-1.5 text-xs font-ui text-[var(--foreground)] outline-none focus:border-[var(--teal-accent)]"
-          >
-            {SPORTS.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
+    <>
+      <PageHeader title="Rehab" description="Injury protocols with the exercises for each phase." />
+
+      <p className="notice mb-4">
+        <strong className="font-medium">Example injuries.</strong> You can&apos;t log your own injuries yet, so the dates, charts and scores
+        here are made up to show how tracking will look. Get injuries checked by a physio or doctor.
+      </p>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Filter label="Sport" value={sport} options={SPORTS} onChange={setSport} />
+        <Filter label="Muscle" value={muscle} options={MUSCLES} onChange={setMuscle} />
+        <Filter label="Zone" value={zoneFilter} options={ZONES} onChange={setZoneFilter} />
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="panel">
+          <div className="empty flex flex-wrap items-center justify-between gap-4">
+            <p>No example injury matches these filters.</p>
+            <button onClick={clearFilters} className="btn">Clear filters</button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="font-label text-[var(--teal-muted)]">Muscle</label>
-          <select
-            value={muscle}
-            onChange={(e) => setMuscle(e.target.value as Muscle)}
-            className="rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(5,14,18,0.8)] px-3 py-1.5 text-xs font-ui text-[var(--foreground)] outline-none focus:border-[var(--teal-accent)]"
-          >
-            {MUSCLES.map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <section className="panel p-2" aria-label="Example injuries">
+            <ul>
+              {filtered.map((injury) => (
+                <li key={injury.id}>
+                  <RehabInjuryDetail
+                    injury={injury}
+                    selected={injury.id === activeInjury.id}
+                    onSelect={() => setActiveInjuryId(injury.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <div className="grid min-w-0 gap-4">
+            <h2 className="text-xl font-semibold">{activeInjury.diagnosis}</h2>
+            <RehabExerciseList key={activeInjury.id} exercises={protocolExercises} phase={phase} />
+            <div className="grid gap-4 md:grid-cols-2">
+              <PainTrendChart entries={painEntries} />
+              <ROMProgressChart entries={romEntries} targetRom={targetROM} />
+              <ReturnToPlayPanel
+                ready={activeInjury.status === "recovered"}
+                score={Math.round(latestROM / targetROM * 60 + (10 - trendConfig.painStart) * 4)}
+                criteria={[
+                { criterion: "Pain free during sport-specific movement", met: painEntries.length > 0 && painEntries[painEntries.length - 1].painLevel <= 2, details: `Pain ${painEntries.length > 0 ? painEntries[painEntries.length - 1].painLevel : 'N/A'} / 10` },
+                { criterion: "Full range of motion restored", met: latestROM >= targetROM * 0.9, details: `Range ${latestROM}° of ${targetROM}° (${Math.round(latestROM / targetROM * 100)}%)` },
+                { criterion: "Strength within 90% of contralateral side", met: false, details: `${Math.round(75 + seededFloat(activeInjury.id, 0, 4) * 15)}% of uninjured side` },
+                { criterion: "Sport-specific drills without compensation", met: activeInjury.status === "recovered", details: activeInjury.status === "recovered" ? "Cleared for full activity" : "Compensatory patterns observed" },
+              ]}
+                risk={activeInjury.severity === "mild" ? "low" : activeInjury.severity === "moderate" ? "moderate" : "high"}
+                projectedDays={activeInjury.severity === "mild" ? 7 : activeInjury.severity === "moderate" ? 14 : 28}
+              />
+              <ComplianceCalendar days={complianceDays} />
+            </div>
+          </div>
         </div>
-
-        <span className="inline-block w-px h-4 bg-[rgba(255,255,255,0.1)]" />
-
-        <label className="font-label text-[var(--teal-muted)]">Zone</label>
-        <select
-          value={zoneFilter}
-          onChange={(e) => setZoneFilter(e.target.value)}
-          className="rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(5,14,18,0.8)] px-3 py-1.5 text-xs font-ui text-[var(--foreground)] outline-none focus:border-[var(--teal-accent)]"
-        >
-          {ZONES.map((z) => (
-            <option key={z} value={z}>
-              {z === "all" ? "All Zones" : z}
-            </option>
-          ))}
-        </select>
-
-        <span className="inline-block w-px h-4 bg-[rgba(255,255,255,0.1)]" />
-
-        <label className="font-label text-[var(--teal-muted)]">Injury</label>
-        <select
-          value={activeInjuryId}
-          onChange={(e) => setActiveInjuryId(e.target.value)}
-          className="rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(5,14,18,0.8)] px-3 py-1.5 text-xs font-ui text-[var(--foreground)] outline-none focus:border-[var(--teal-accent)]"
-        >
-          {MOCK_INJURIES.map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.diagnosis} ({i.zone})
-            </option>
-          ))}
-        </select>
-      </motion.div>
-
-      <motion.div variants={itemVariants} className="grid gap-6 lg:grid-cols-2">
-        {filtered.map((injury) => (
-          <motion.div
-            key={injury.id}
-            whileHover={{ y: -2 }}
-            transition={{ duration: 0.2 }}
-          >
-            <RehabInjuryDetail injury={injury} />
-          </motion.div>
-        ))}
-        {filtered.length === 0 && (
-          <p className="text-sm text-[var(--teal-muted)]">No injuries in this zone.</p>
-        )}
-      </motion.div>
-
-      <motion.div variants={itemVariants} className="grid gap-6 lg:grid-cols-2">
-        <PainTrendChart entries={painEntries} />
-        <ROMProgressChart entries={romEntries} targetRom={targetROM} />
-      </motion.div>
-
-      <motion.div variants={itemVariants} className="grid gap-6 lg:grid-cols-3">
-        <ComplianceCalendar days={complianceDays} />
-        <RehabExerciseList exercises={protocolExercises} phase={phase} />
-        <ReturnToPlayPanel
-          ready={activeInjury.status === "recovered"}
-          score={Math.round(latestROM / targetROM * 60 + (10 - trendConfig.painStart) * 4)}
-          criteria={[
-            { criterion: "Pain free during sport-specific movement", met: painEntries.length > 0 && painEntries[painEntries.length - 1].painLevel <= 2, details: `Pain level ${painEntries.length > 0 ? painEntries[painEntries.length - 1].painLevel : 'N/A'}/10` },
-            { criterion: "Full range of motion restored", met: latestROM >= targetROM * 0.9, details: `ROM ${latestROM}°/${targetROM}° (${Math.round(latestROM / targetROM * 100)}%)` },
-            { criterion: "Strength within 90% of contralateral side", met: false, details: `${Math.round(75 + seededFloat(activeInjury.id, 0, 4) * 15)}% of uninjured side` },
-            { criterion: "Sport-specific drills without compensation", met: activeInjury.status === "recovered", details: activeInjury.status === "recovered" ? "Cleared for full activity" : "Compensatory patterns observed" },
-          ]}
-          risk={activeInjury.severity === "mild" ? "low" : activeInjury.severity === "moderate" ? "moderate" : "high"}
-          projectedDays={activeInjury.severity === "mild" ? 7 : activeInjury.severity === "moderate" ? 14 : 28}
-        />
-      </motion.div>
-    </motion.div>
+      )}
+    </>
   );
 }

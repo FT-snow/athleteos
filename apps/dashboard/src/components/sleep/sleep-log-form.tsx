@@ -3,9 +3,11 @@
 import { useState } from "react"
 import { useMutation } from "convex/react"
 import { api } from "@convex/api"
-import { Moon, Star } from "lucide-react"
+import { Star } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { addSleepLog, calcDuration } from "@/lib/sleep-storage"
+
+const QUALITY_LABELS = ["", "Poor", "Fair", "Good", "Great", "Perfect"]
 
 interface SleepLogFormProps {
   onLogged: () => void
@@ -16,7 +18,6 @@ export function SleepLogForm({ onLogged, userId }: SleepLogFormProps) {
   const [bedtime, setBedtime] = useState("23:00")
   const [waketime, setWaketime] = useState("07:00")
   const [quality, setQuality] = useState(0)
-  const [hoveredStar, setHoveredStar] = useState(0)
   const [notes, setNotes] = useState("")
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
@@ -30,13 +31,14 @@ export function SleepLogForm({ onLogged, userId }: SleepLogFormProps) {
     ? calcDuration(bedtime, waketime)
     : null
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
     if (!bedtime || !waketime) {
-      setError("Please set both bedtime and wake time.")
+      setError("Set both a bedtime and a wake time.")
       return
     }
     if (quality === 0) {
-      setError("Please rate your sleep quality.")
+      setError("Choose a star rating for your sleep.")
       return
     }
     setError("")
@@ -69,134 +71,80 @@ export function SleepLogForm({ onLogged, userId }: SleepLogFormProps) {
       onLogged()
       setTimeout(() => setSuccess(false), 3000)
     } catch {
-      setError("Failed to save. Please try again.")
+      setError("That night wasn't saved. Try again.")
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="rounded-[4px] border border-[rgba(121,187,195,0.12)] bg-[rgba(5,14,18,0.75)] p-6 mb-8">
-      <div className="flex items-center gap-2 mb-6">
-        <Moon className="w-5 h-5 text-[var(--teal-accent)]" />
-        <h2 className="font-ui text-[var(--foreground)] font-semibold text-lg">Log Last Night&apos;s Sleep</h2>
-      </div>
+    <form onSubmit={handleSubmit} className="panel">
+      <h2 className="section-title">Log last night</h2>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        <div className="space-y-4">
-
-          <div>
-            <label className="block font-label text-[10px] text-[var(--teal-muted)] mb-1.5">
-              Bedtime
-            </label>
-            <input
-              type="time"
-              value={bedtime}
-              onChange={(e) => setBedtime(e.target.value)}
-              className="w-full rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(0,0,0,0.3)] px-4 py-3 text-sm text-[var(--foreground)] outline-none font-ui transition-colors focus:border-[var(--teal-accent)] focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-            />
-          </div>
-
-          <div>
-            <label className="block font-label text-[10px] text-[var(--teal-muted)] mb-1.5">
-              Wake Time
-            </label>
-            <input
-              type="time"
-              value={waketime}
-              onChange={(e) => setWaketime(e.target.value)}
-              className="w-full rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(0,0,0,0.3)] px-4 py-3 text-sm text-[var(--foreground)] outline-none font-ui transition-colors focus:border-[var(--teal-accent)] focus:ring-1 focus:ring-[var(--teal-accent)]/30"
-            />
-          </div>
-
-          {previewDuration !== null && (
-            <div className="flex items-center gap-2 px-4 py-3 rounded-[4px] border border-[rgba(121,187,195,0.2)] bg-[rgba(121,187,195,0.06)]">
-              <span className="text-[var(--teal-accent)] font-ui text-sm">
-                Duration: {previewDuration}h
-              </span>
-              <span className="text-[var(--teal-muted)]/50 font-label text-[10px]">
-                ({previewDuration >= 8 ? "Goal met" :
-                  `${Math.round((8 - previewDuration) * 10) / 10}h short of goal`})
-              </span>
-            </div>
-          )}
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="bedtime" className="field-label">Bedtime</label>
+          <input id="bedtime" type="time" value={bedtime} onChange={(e) => setBedtime(e.target.value)} className="field" />
         </div>
-
-        <div className="space-y-4">
-
-          <div>
-            <label className="block font-label text-[10px] text-[var(--teal-muted)] mb-1.5">
-              Sleep Quality
-            </label>
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setQuality(star)}
-                  onMouseEnter={() => setHoveredStar(star)}
-                  onMouseLeave={() => setHoveredStar(0)}
-                  className="transition-transform hover:scale-110 active:scale-95"
-                >
-                  <Star
-                    className={cn(
-                      "w-8 h-8 transition-colors",
-                      star <= (hoveredStar || quality)
-                        ? "fill-[var(--teal-accent)] text-[var(--teal-accent)]"
-                        : "text-[rgba(255,255,255,0.15)]"
-                    )}
-                  />
-                </button>
-              ))}
-              {quality > 0 && (
-                <span className="font-label text-xs text-[var(--teal-muted)] ml-2">
-                  {["", "Poor", "Fair", "Good", "Great", "Perfect"][quality]}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <label className="block font-label text-[10px] text-[var(--teal-muted)] mb-1.5">
-              Notes (optional)
-            </label>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="How did you feel? Stressed, caffeine, late meal..."
-              rows={3}
-              className="w-full rounded-[4px] border border-[rgba(121,187,195,0.25)] bg-[rgba(0,0,0,0.3)] px-4 py-3 text-sm text-[var(--foreground)] placeholder-[var(--teal-muted)]/40 outline-none font-ui transition-colors focus:border-[var(--teal-accent)] focus:ring-1 focus:ring-[var(--teal-accent)]/30 resize-none"
-            />
-          </div>
+        <div>
+          <label htmlFor="waketime" className="field-label">Wake time</label>
+          <input id="waketime" type="time" value={waketime} onChange={(e) => setWaketime(e.target.value)} className="field" />
         </div>
       </div>
 
-      {error && (
-        <p className="mt-4 text-[var(--danger)] text-sm rounded-[4px] border border-[rgba(239,68,68,0.2)] bg-[rgba(239,68,68,0.06)] px-4 py-2">
-          {error}
+      {previewDuration !== null && (
+        <p className="num mt-2 text-muted">
+          <span className="font-medium text-fg">{previewDuration} h</span>,{" "}
+          {previewDuration >= 8 ? "goal met" : `${Math.round((8 - previewDuration) * 10) / 10} h short of 8 h`}
         </p>
       )}
 
-      <div className="mt-6 flex items-center gap-4">
-        <button
-          onClick={handleSubmit}
-          disabled={loading}
-          className={cn(
-            "px-6 py-3 rounded-[4px] text-sm font-ui font-semibold transition-all duration-200",
-            "bg-[var(--teal-accent)] hover:bg-[var(--teal-mid)] text-black",
-            "active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed",
-          )}
-        >
-          {loading ? "Saving..." : "Log Sleep"}
-        </button>
+      <fieldset className="mt-5">
+        <legend className="field-label">Sleep quality</legend>
+        <div className="-ml-2 flex items-center">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <label
+              key={star}
+              className="flex size-11 cursor-pointer items-center justify-center rounded-lg text-faint hover:text-fg has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            >
+              <input
+                type="radio"
+                name="quality"
+                value={star}
+                checked={quality === star}
+                onChange={() => setQuality(star)}
+                aria-label={`${star} of 5, ${QUALITY_LABELS[star]}`}
+                className="sr-only"
+              />
+              <Star className={cn("size-7", star <= quality && "fill-accent text-accent")} strokeWidth={1.5} aria-hidden />
+            </label>
+          ))}
+          {quality > 0 && <span className="ml-2 text-muted">{QUALITY_LABELS[quality]}</span>}
+        </div>
+      </fieldset>
 
-        {success && (
-          <span className="text-[var(--success)] font-label text-sm">
-            Sleep logged successfully
-          </span>
-        )}
+      <div className="mt-4">
+        <label htmlFor="sleep-notes" className="field-label">
+          Notes <span className="font-normal text-muted">(optional)</span>
+        </label>
+        <textarea
+          id="sleep-notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="Late meal, caffeine, travel"
+          rows={2}
+          className="field resize-none"
+        />
       </div>
-    </div>
+
+      {error && <p role="alert" className="notice notice-bad mt-4">{error}</p>}
+
+      <div className="mt-4 flex items-center gap-4">
+        <button type="submit" disabled={loading} className="btn btn-primary">
+          {loading ? "Saving…" : "Save night"}
+        </button>
+        <span role="status" className="text-success">{success ? "Saved" : ""}</span>
+      </div>
+    </form>
   )
 }
